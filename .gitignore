@@ -1,0 +1,29 @@
+# Private concept notes - never commit
+CONCEPT.md
+concept.md
+DEV-NOTES.md
+dev-notes.md
+TASKS.md
+tasks.md
+
+# Dependencies and build output
+node_modules/
+dist/
+out/
+.wrangler/
+
+# Local data and secrets
+*.sqlite
+*.sqlite-journal
+*.db
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# OS / editor
+.DS_Store
+.idea/workspace.xml
+
+# Throwaway spike (TASKS step 2)
+spike/
