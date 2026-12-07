@@ -108,7 +108,7 @@ Two logically separate services. Locally they run in one Node process behind one
 - **Form input** stays inside the cross-origin iframe. The host can't read it, and it is sent straight to `/api/*` by `fetch`.
 - **Tool inputs** from Claude carry no personal data (the tools take no parameters, or only a view name).
 - **Tool results** to Claude contain only static product facts or fixed status text.
-- **API session token:** each tool call mints a short-lived random token (10 min, not personal) and passes it to the UI, preferably in the result's `_meta` so it stays out of the model's view (verify against the spec). The UI must present it to call `/api/*`.
+- **API session token:** each tool call mints a short-lived random token (10 min, not personal) and passes it to the UI, in the result's `_meta`. The spike confirmed that Claude's model sees only the text `content`, not `_meta` or `structuredContent`, while the UI receives all three. The UI must present it to call `/api/*`.
 - **Model context update:** exactly one fixed string, `"Sign-up completed successfully."`. No name, account number or amount.
 - **Balance** is fetched by the iframe directly and shown only in the iframe. Claude is told only `"Balance panel shown."`
 - **Reminder in the UI:** "Please enter your details only in this form, not in the chat."
@@ -231,6 +231,8 @@ The balance equals the deposit amount. **Interest is phase 2** (section 17).
 
 A possible later upgrade is OAuth on the connector, so only the presenter's sign-in works (see 8.5).
 
+**Claude sandbox origin (spike, 2026-12-07):** `https://6b69bad704cb6748cf39345414ac3235.claudemcpcontent.com`, recorded with a test connector URL. Claude gives each MCP App iframe an origin of the form `https://{hash}.claudemcpcontent.com`. The hash probably depends on the connector URL, so record it again after adding the final `/mcp/<MCP_SECRET>` connector, and put that value in `ALLOWED_ORIGINS`.
+
 ## 12. Data model
 
 ```sql
@@ -280,7 +282,7 @@ mcp-app-demo/
 5. Open `<tunnel url>/admin` on a second screen.
 6. In a chat with the connector enabled: *"What does CD Financial Group offer for my cash?"*
 
-**Connector reachability (open issue):** Claude connects from Anthropic's cloud, so anything at the Cloudflare edge for the domain (bot protection, Access policies, IP or country rules) can block it even when the URL works from a browser. During the spike, Claude's connector check got a `403` that never reached the tunnel. The cause is still under investigation, and a domain shared with other services is a risk to the demo.
+**Connector reachability (open issue):** Claude connects from Anthropic's cloud (US IPs, user agent `Claude-User`), so anything at the Cloudflare edge for the domain (bot protection, Access policies, IP or country rules) can block it even when the URL works from a browser. During the spike, the connector got a `403` on the named-tunnel domain but connected fine through a `trycloudflare.com` quick tunnel. So the block is a setting on the shared domain's Cloudflare zone, which must be fixed (or a separate domain used) before the demo.
 
 **Tunnel limitations:** the laptop must stay on. A brief `530` can appear while the tunnel connects. (The named tunnel already gives a stable URL, so the connector is added once.) Free tunnels add latency, may show interstitials and have rate limits.
 
@@ -329,7 +331,8 @@ Made-up data only. The API is hosted on the presenter's laptop (in Australia) vi
 | Anthropic connector directory | anyone | Requires review, and conflicts with "demo only". **Not wanted.** |
 
 ## 19. Milestones
-0. **Spike (go/no-go):** first confirm Claude's connector can reach the server through the tunnel (see the connector reachability issue in 14.1). Then a minimal MCP App in Claude web whose iframe `fetch`es a tunnel URL declared in `connectDomains`. Record the iframe's origin (for CORS) and confirm that the `_meta` token is not visible to the model. If the `fetch` is blocked, switch to the new-tab fallback (5.2).
+0. **Spike (go/no-go): ✅ GO (2026-12-07).** Connector, iframe rendering, direct `fetch` via `connectDomains`, `_meta` hidden from the model, and the model-context update all work in Claude web. Only open item: the named-tunnel domain's 403 (14.1).
+   Original plan: first confirm Claude's connector can reach the server through the tunnel (see the connector reachability issue in 14.1). Then a minimal MCP App in Claude web whose iframe `fetch`es a tunnel URL declared in `connectDomains`. Record the iframe's origin (for CORS) and confirm that the `_meta` token is not visible to the model. If the `fetch` is blocked, switch to the new-tab fallback (5.2).
 1. **Skeleton:** pnpm monorepo, Hono app with `/mcp/<secret>`, `show_cd_products` text-only, connected via tunnel.
 2. **UI shell:** `ui://cdfg/app` with logo, demo banner, products view and general-information notice.
 3. **Sign-up:** details → OTP → identity → PayID → done, with direct API calls, validation and the SQLite store.
