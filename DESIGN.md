@@ -231,7 +231,7 @@ The balance equals the deposit amount. **Interest is phase 2** (section 17).
 
 A possible later upgrade is OAuth on the connector, so only the presenter's sign-in works (see 8.5).
 
-**Claude sandbox origin (spike, 2026-12-07):** `https://6b69bad704cb6748cf39345414ac3235.claudemcpcontent.com`, recorded with a test connector URL. Claude gives each MCP App iframe an origin of the form `https://{hash}.claudemcpcontent.com`. The hash probably depends on the connector URL, so record it again after adding the final `/mcp/<MCP_SECRET>` connector, and put that value in `ALLOWED_ORIGINS`.
+**Claude sandbox origin (spike, 2026-12-07):** `https://6b69bad704cb6748cf39345414ac3235.claudemcpcontent.com`, recorded with a test connector URL. Claude gives each MCP App iframe an origin of the form `https://{hash}.claudemcpcontent.com`. The hash depends on the connector URL: two connector URLs gave two different origins in the spike. So record it again after adding the final `/mcp/<MCP_SECRET>` connector, put that value in `ALLOWED_ORIGINS`, and repeat whenever the connector URL changes (for example after rotating `MCP_SECRET`).
 
 ## 12. Data model
 
@@ -282,7 +282,7 @@ mcp-app-demo/
 5. Open `<tunnel url>/admin` on a second screen.
 6. In a chat with the connector enabled: *"What does CD Financial Group offer for my cash?"*
 
-**Connector reachability (open issue):** Claude connects from Anthropic's cloud (US IPs, user agent `Claude-User`), so anything at the Cloudflare edge for the domain (bot protection, Access policies, IP or country rules) can block it even when the URL works from a browser. During the spike, the connector got a `403` on the named-tunnel domain but connected fine through a `trycloudflare.com` quick tunnel. So the block is a setting on the shared domain's Cloudflare zone, which must be fixed (or a separate domain used) before the demo.
+**Connector reachability (resolved):** Claude connects from Anthropic's cloud (US IPs, user agent `Claude-User`), so anything at the Cloudflare edge for the domain (bot protection, Access policies, IP or country rules) can block it even when the URL works from a browser. During the spike, the connector got a `403` on the named-tunnel domain. The cause was a zone-wide WAF custom rule blocking non-Australian traffic. The fix excludes the demo hostname from that rule (`http.host ne "<demo host>"`), so the other services on the domain keep the geo-block. Any future geo-blocking rule must also leave out the demo hostname, or Claude (and ChatGPT) can't connect.
 
 **Tunnel limitations:** the laptop must stay on. A brief `530` can appear while the tunnel connects. (The named tunnel already gives a stable URL, so the connector is added once.) Free tunnels add latency, may show interstitials and have rate limits.
 
@@ -331,7 +331,7 @@ Made-up data only. The API is hosted on the presenter's laptop (in Australia) vi
 | Anthropic connector directory | anyone | Requires review, and conflicts with "demo only". **Not wanted.** |
 
 ## 19. Milestones
-0. **Spike (go/no-go): ✅ GO (2026-12-07).** Connector, iframe rendering, direct `fetch` via `connectDomains`, `_meta` hidden from the model, and the model-context update all work in Claude web. Only open item: the named-tunnel domain's 403 (14.1).
+0. **Spike (go/no-go): ✅ GO (2026-12-07).** Connector, iframe rendering, direct `fetch` via `connectDomains`, `_meta` hidden from the model, and the model-context update all work in Claude web. The named-tunnel domain's 403 was a geo-blocking WAF rule, now fixed (14.1).
    Original plan: first confirm Claude's connector can reach the server through the tunnel (see the connector reachability issue in 14.1). Then a minimal MCP App in Claude web whose iframe `fetch`es a tunnel URL declared in `connectDomains`. Record the iframe's origin (for CORS) and confirm that the `_meta` token is not visible to the model. If the `fetch` is blocked, switch to the new-tab fallback (5.2).
 1. **Skeleton:** pnpm monorepo, Hono app with `/mcp/<secret>`, `show_cd_products` text-only, connected via tunnel.
 2. **UI shell:** `ui://cdfg/app` with logo, demo banner, products view and general-information notice.
