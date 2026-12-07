@@ -89,7 +89,9 @@ ALLOWED_ORIGINS=https://test.claudemcpcontent.com node packages/node/dist/main.j
 
 ## Connecting Claude
 
-To be documented in step 10.7: the tunnel, the connector URL, the demo script, the admin page and reset. For now, see DESIGN.md §14.1.
+`scripts/demo.sh` builds, starts the server with `.env` and runs the named Cloudflare tunnel, then waits until the public URL answers. Ctrl-C stops both. Tunnel logs go to `logs/tunnel.log`.
+
+The rest (the connector URL, the demo script, the admin page and reset) is documented in step 10.7. For now, see DESIGN.md §14.1.
 
 ## Troubleshooting
 

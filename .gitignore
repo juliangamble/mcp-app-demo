@@ -10,6 +10,7 @@ tasks.md
 node_modules/
 dist/
 *.tsbuildinfo
+logs/
 out/
 .wrangler/
 
