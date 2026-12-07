@@ -83,8 +83,8 @@ wait_for "$PUBLIC_URL/" "$PUBLIC_URL" 60
 cat <<EOF
 
 Demo running. Ctrl-C stops the server and the tunnel.
-  Connector URL: $PUBLIC_URL/mcp/<MCP_SECRET>
-    (secret: security find-generic-password -s cdfg-demo -a MCP_SECRET -w)
+  Connector URL: run scripts/copy-connector-url.sh in another terminal; it copies the
+                 whole URL (no trailing space) for Claude's connector URL field.
   Tunnel log:    logs/tunnel.log
 
 EOF

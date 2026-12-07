@@ -91,6 +91,8 @@ ALLOWED_ORIGINS=https://test.claudemcpcontent.com node packages/node/dist/main.j
 
 `scripts/demo.sh` builds, starts the server with `.env` and runs the named Cloudflare tunnel, then waits until the public URL answers. Ctrl-C stops both. Tunnel logs go to `logs/tunnel.log`.
 
+To add the connector in Claude, run `scripts/copy-connector-url.sh`: it copies the whole connector URL (`<PUBLIC_URL>/mcp/<MCP_SECRET>`) to the clipboard with nothing after it, and prints only a masked version. If Claude says the server "asked for sign-in" with **status 404**, the URL in the connector doesn't match `MCP_SECRET` exactly.
+
 The rest (the connector URL, the demo script, the admin page and reset) is documented in step 10.7. For now, see DESIGN.md §14.1.
 
 ## Troubleshooting
