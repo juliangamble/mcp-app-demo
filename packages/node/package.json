@@ -1,0 +1,11 @@
+{
+  "name": "@cdfg/node",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cdfg/cd-api": "workspace:*",
+    "@cdfg/mcp-server": "workspace:*",
+    "@cdfg/shared": "workspace:*",
+    "@hono/node-server": "^2.1.11"
+  }
+}

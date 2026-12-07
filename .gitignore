@@ -9,6 +9,7 @@ tasks.md
 # Dependencies and build output
 node_modules/
 dist/
+*.tsbuildinfo
 out/
 .wrangler/
 

@@ -1,0 +1,6 @@
+dist/
+node_modules/
+spike/
+pnpm-lock.yaml
+.idea/
+*.md

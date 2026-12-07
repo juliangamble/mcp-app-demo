@@ -1,0 +1,9 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/shared" },
+    { "path": "packages/mcp-server" },
+    { "path": "packages/cd-api" },
+    { "path": "packages/node" }
+  ]
+}

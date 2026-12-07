@@ -1,46 +1,103 @@
 # mcp-app-demo
 
-> A short description of what this project does goes here.
+An **internal demo** of in-chat account sign-up for a fictional financial services brand, **CD Financial Group**, built as an [MCP App](https://github.com/modelcontextprotocol/ext-apps) for Claude web. A user asks Claude about CD Financial Group's products, and an interactive panel inside the chat shows product facts and a sign-up form. Personal details go straight from the panel to CD Financial Group's API and never through Claude.
 
-## Status
+No real products, money or personal data. See [DESIGN.md](DESIGN.md) for the full design.
 
-The project is at an early stage. So far the repository holds only IntelliJ IDEA project configuration (`.idea/`, `mcp-app-demo.iml`). No source code has been added yet.
+> **Status:** skeleton. The MCP server answers `show_cd_products` with text only. The in-chat UI, sign-up flow, balance and admin page come in later steps.
 
-## Getting started
+## Prerequisites
 
-### Prerequisites
+- **Node 24**, pinned in `.nvmrc`. With nvm: `nvm install && nvm use`.
+- **pnpm** (`brew install pnpm` or `corepack enable`).
+- **cloudflared**, needed only to connect Claude through a tunnel (`brew install cloudflared`).
 
-- [IntelliJ IDEA](https://www.jetbrains.com/idea/) (the project is set up as an IntelliJ module)
-- Git
-
-### Setup
+## Setup
 
 ```sh
-git clone <repository-url>
-cd mcp-app-demo
+pnpm install
+cp .env.example .env
 ```
 
-Then open the folder in IntelliJ IDEA (**File → Open…**).
+Fill in `.env`. Generate each secret with the command next to it in `.env.example`, and keep the real values in a password manager. `.env` is git-ignored: never commit it.
 
-## Project structure
+| Variable | What it is |
+|---|---|
+| `PUBLIC_URL` | Public HTTPS origin of the server, no trailing slash. `http://localhost:<port>` is allowed for local work. |
+| `MCP_SECRET` | Secret path segment: the MCP endpoint is `/mcp/<MCP_SECRET>`. At least 32 URL-safe characters. |
+| `ADMIN_PASSWORD` | Basic-auth password for `/admin`. At least 12 characters. |
+| `ENCRYPTION_KEY` | Base64 of exactly 32 bytes (AES-GCM key). |
+| `ALLOWED_ORIGINS` | Comma-separated origins the API accepts via CORS, e.g. Claude's `https://{hash}.claudemcpcontent.com`. |
+| `PORT` | Optional, default `3000`. |
+
+If a value is missing or invalid, the server refuses to start and lists every problem. It names the variable, never the value.
+
+## Commands
+
+Run from the repository root.
+
+| Command | What it does |
+|---|---|
+| `pnpm build` | Type-checks and compiles every package (`tsc -b`) into `packages/*/dist`. |
+| `pnpm start` | Runs the built server with `.env`, on `http://127.0.0.1:$PORT`. Run `pnpm build` first. |
+| `pnpm dev` | Rebuilds on change and restarts the server. |
+| `pnpm test` | Runs the unit tests (vitest). Cross-package imports use the built output, so run `pnpm build` first. |
+| `pnpm lint` | ESLint plus a Prettier check. |
+| `pnpm format` | Formats everything with Prettier. |
+
+## Package layout
 
 ```
-mcp-app-demo/
-├── .idea/                 # IntelliJ IDEA project settings
-├── mcp-app-demo.iml       # IntelliJ module file
-└── README.md
+packages/
+├── shared/       config validation (zod), product facts      ─┐
+├── mcp-server/   MCP tools (Web-standard transport)            ├─ runtime-agnostic: Node and Workers
+├── cd-api/       Hono app: /mcp/<secret>, /api/*, /admin      ─┘
+└── node/         local entry: serves the Hono app on 127.0.0.1
 ```
 
-## Usage
+`ui/` (the in-chat panel) and `worker/` (Cloudflare Workers entry) are added in later steps.
 
-_To be documented once the implementation is in place._
+The three runtime-agnostic packages must also run on Cloudflare Workers, so they use Web APIs only. ESLint rejects `node:*` imports, `process` and `Buffer` there. Pass configuration in, and use `fetch`, `Request`/`Response`, WebCrypto and `TextEncoder` instead.
 
-## Contributing
+## Smoke test without Claude
 
-1. Create a feature branch: `git checkout -b feature/my-change`
-2. Commit your changes: `git commit -m "Describe the change"`
-3. Push the branch and open a pull request.
+With the server running (`pnpm build && pnpm start`):
 
-## License
+```sh
+B=http://127.0.0.1:3000
 
-_No license has been chosen yet._
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $B/mcp/wrong        # 404: wrong secret
+curl -s -o /dev/null -w '%{http_code}\n' -X POST $B/                 # 404: everything else
+curl -s -o /dev/null -w '%{http_code}\n' $B/mcp/<MCP_SECRET>         # 405: MCP is POST only
+
+npx @modelcontextprotocol/inspector --cli "$B/mcp/<MCP_SECRET>" --transport http --method tools/list
+npx @modelcontextprotocol/inspector --cli "$B/mcp/<MCP_SECRET>" --transport http \
+  --method tools/call --tool-name show_cd_products
+```
+
+The Inspector should list `show_cd_products`, and calling it returns the three products' facts with the general-information notice. For the Inspector's web UI, run `npx @modelcontextprotocol/inspector` and choose the Streamable HTTP transport.
+
+To test without your real secrets, start the server with throwaway values instead of `.env`:
+
+```sh
+PUBLIC_URL=http://localhost:3001 PORT=3001 MCP_SECRET=test-secret-0123456789abcdef0123456789abcdef \
+ADMIN_PASSWORD=test-admin-password ENCRYPTION_KEY=$(openssl rand -base64 32) \
+ALLOWED_ORIGINS=https://test.claudemcpcontent.com node packages/node/dist/main.js
+```
+
+## Connecting Claude
+
+To be documented in step 10.7: the tunnel, the connector URL, the demo script, the admin page and reset. For now, see DESIGN.md §14.1.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `Invalid configuration:` on start | Fix the listed variables in `.env` (see `.env.example`). |
+| `EADDRINUSE` on start | Something else uses the port: `lsof -iTCP:3000 -sTCP:LISTEN`, then stop it or set `PORT`. |
+| Tests can't find `@cdfg/...` | Run `pnpm build` first. Tests import other packages from their `dist/`. |
+| Every request returns 404 | Check the secret in the URL matches `MCP_SECRET`. Logs show `/mcp/:secret`, never the secret. |
+
+## Keeping this README current
+
+Update this file whenever a step adds a command, an environment variable or a package.

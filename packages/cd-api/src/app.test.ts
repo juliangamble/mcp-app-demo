@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Config } from '@cdfg/shared';
+import { createApp, redactPath, type AppLogEntry } from './app.js';
+import { timingSafeEqualString } from './security.js';
+
+const SECRET = 's'.repeat(48);
+const config: Config = {
+  PUBLIC_URL: 'https://cdfg-demo.example.com',
+  MCP_SECRET: SECRET,
+  ADMIN_PASSWORD: 'correct-horse-battery',
+  ENCRYPTION_KEY: btoa('k'.repeat(32)),
+  ALLOWED_ORIGINS: ['https://abc.claudemcpcontent.com'],
+  PORT: 3000,
+};
+
+function setup() {
+  const mcpHandler = vi.fn(async () => new Response('mcp-ok'));
+  const logs: AppLogEntry[] = [];
+  const app = createApp({ config, mcpHandler, log: (e) => logs.push(e) });
+  return { app, mcpHandler, logs };
+}
+
+describe('createApp', () => {
+  it('passes POST /mcp/<secret> to the MCP handler', async () => {
+    const { app, mcpHandler } = setup();
+    const res = await app.request(`/mcp/${SECRET}`, { method: 'POST', body: '{}' });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('mcp-ok');
+    expect(mcpHandler).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['wrong secret', `/mcp/${'x'.repeat(48)}`],
+    ['secret prefix', `/mcp/${SECRET.slice(0, 20)}`],
+    ['secret plus extra', `/mcp/${SECRET}x`],
+    ['bare /mcp', '/mcp'],
+    ['/mcp/', '/mcp/'],
+    ['sub-path of the secret', `/mcp/${SECRET}/more`],
+    ['root', '/'],
+    ['unknown path', '/robots.txt'],
+    ['empty /api', '/api/balance'],
+    ['empty /admin', '/admin'],
+  ])('returns a plain 404 for %s', async (_name, path) => {
+    const { app, mcpHandler } = setup();
+    const res = await app.request(path, { method: 'POST' });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe('Not found');
+    expect(mcpHandler).not.toHaveBeenCalled();
+  });
+
+  it('returns 405 for non-POST methods with the right secret', async () => {
+    const { app, mcpHandler } = setup();
+    for (const method of ['GET', 'DELETE', 'PUT']) {
+      const res = await app.request(`/mcp/${SECRET}`, { method });
+      expect(res.status).toBe(405);
+      expect(res.headers.get('Allow')).toBe('POST');
+    }
+    expect(mcpHandler).not.toHaveBeenCalled();
+  });
+
+  it('sets noindex headers on every response, including 404s', async () => {
+    const { app } = setup();
+    for (const path of ['/', `/mcp/${SECRET}`]) {
+      const res = await app.request(path, { method: 'POST' });
+      expect(res.headers.get('X-Robots-Tag')).toContain('noindex');
+    }
+  });
+
+  it('never logs the MCP secret', async () => {
+    const { app, logs } = setup();
+    await app.request(`/mcp/${SECRET}`, { method: 'POST' });
+    await app.request(`/mcp/wrong-guess`, { method: 'POST' });
+    expect(logs.map((l) => [l.path, l.status])).toEqual([
+      ['/mcp/:secret', 200],
+      ['/mcp/:secret', 404],
+    ]);
+    expect(JSON.stringify(logs)).not.toContain(SECRET);
+  });
+
+  it('hides error details', async () => {
+    const mcpHandler = vi.fn(async () => {
+      throw new Error('database password is hunter2');
+    });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const app = createApp({ config, mcpHandler });
+    const res = await app.request(`/mcp/${SECRET}`, { method: 'POST' });
+    expect(res.status).toBe(500);
+    expect(await res.text()).toBe('Internal error');
+    expect(JSON.stringify(errors.mock.calls)).not.toContain('hunter2');
+    errors.mockRestore();
+  });
+});
+
+describe('redactPath', () => {
+  it('replaces only the secret segment', () => {
+    expect(redactPath('/mcp/abc/def')).toBe('/mcp/:secret/def');
+    expect(redactPath('/api/mcp/abc')).toBe('/api/mcp/abc');
+  });
+});
+
+describe('timingSafeEqualString', () => {
+  it('compares strings exactly', () => {
+    expect(timingSafeEqualString('abc', 'abc')).toBe(true);
+    expect(timingSafeEqualString('abc', 'abd')).toBe(false);
+    expect(timingSafeEqualString('abc', 'abcd')).toBe(false);
+    expect(timingSafeEqualString('', '')).toBe(true);
+    expect(timingSafeEqualString('é', 'e')).toBe(false);
+  });
+});
