@@ -21,6 +21,8 @@ cp .env.example .env
 
 Fill in `.env`. Generate each secret with the command next to it in `.env.example`, and keep the real values in a password manager. `.env` is git-ignored: never commit it.
 
+On macOS, `scripts/store-secrets.sh` copies the three secrets from `.env` into the login Keychain (service `cdfg-demo`). It prints only lengths, and you can re-run it after rotating secrets.
+
 | Variable | What it is |
 |---|---|
 | `PUBLIC_URL` | Public HTTPS origin of the server, no trailing slash. `http://localhost:<port>` is allowed for local work. |
