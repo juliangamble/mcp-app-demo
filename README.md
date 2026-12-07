@@ -4,7 +4,18 @@ An **internal demo** of in-chat account sign-up for a fictional financial servic
 
 No real products, money or personal data. See [DESIGN.md](DESIGN.md) for the full design.
 
-> **Status:** skeleton. The MCP server answers `show_cd_products` with text only. The in-chat UI, sign-up flow, balance and admin page come in later steps.
+## What it looks like
+
+A customer asks Claude a plain question, and the answer comes straight from CD Financial Group's own server: its current products, rates and fees, with links to each PDS and TMD. Claude presents the facts side by side without recommending one, which matters under Australian financial advice rules.
+
+<p align="center">
+  <img src="docs/images/claude-products-answer.png" width="720"
+       alt="Claude web answering 'What does CD Financial Group offer for my cash?' with a table of three demo products (cash account, 12-month term deposit, managed fund) showing rate, fees, minimum and access, PDS and TMD links, and a general-information notice.">
+</p>
+
+Next, the same answer opens an interactive CD Financial Group panel inside the chat, where the customer opens an account, verifies their mobile, confirms their ID and makes a PayID deposit without leaving the conversation. Their details go from the panel straight to CD Financial Group; Claude is told only that sign-up succeeded.
+
+> **Status:** Claude web is connected to the server, and `show_cd_products` returns the product facts as text (above). The in-chat panel, sign-up flow, balance and admin page come in later steps.
 
 ## Prerequisites
 
