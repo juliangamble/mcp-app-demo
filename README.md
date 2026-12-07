@@ -114,6 +114,10 @@ The rest (the connector URL, the demo script, the admin page and reset) is docum
 | `EADDRINUSE` on start | Something else uses the port: `lsof -iTCP:3000 -sTCP:LISTEN`, then stop it or set `PORT`. |
 | Tests can't find `@cdfg/...` | Run `pnpm build` first. Tests import other packages from their `dist/`. |
 | Every request returns 404 | Check the secret in the URL matches `MCP_SECRET`. Logs show `/mcp/:secret`, never the secret. |
+| Claude: "server asked for sign-in when checked (status **403**)" | Blocked before reaching the server, at the Cloudflare edge. Claude connects from the **US**: check WAF rules that block by country, and exclude the demo hostname. |
+| Claude: "… (status **404**)" | The connector URL doesn't match `MCP_SECRET` exactly (often a pasted newline or space). Remove the connector and add it again using `scripts/copy-connector-url.sh`. |
+| Claude: "… (status **530**)" | The tunnel isn't running: start `scripts/demo.sh`. |
+| CORS errors from the panel | The panel's origin (`https://{hash}.claudemcpcontent.com`) changes with the connector URL. Update `ALLOWED_ORIGINS`. |
 
 ## Keeping this README current
 

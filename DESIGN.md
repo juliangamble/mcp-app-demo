@@ -115,6 +115,16 @@ Two logically separate services. Locally they run in one Node process behind one
 
 **Fallback if Claude blocks the iframe's direct `fetch`:** the panel shows a button that opens the sign-up form as a **CD-hosted page in a new browser tab** (via the host's open-link request). Data still goes straight to CD, but the user leaves the chat window.
 
+### 5.3 Verified in Claude web (spike, 2026-12-07)
+| Question | Result |
+|---|---|
+| Does Claude reach the server? | Yes, from US IP addresses with user agent `Claude-User`. Geo-blocking must leave the demo host open (14.1). |
+| Can the panel `fetch` the CD API directly? | Yes, with the API's origin in `connectDomains`. The request comes from the user's browser. |
+| Panel origin | `https://{hash}.claudemcpcontent.com`; the hash changes with the connector URL. |
+| What does the model see of a tool result? | Only the text `content`. `structuredContent` and `_meta` reach the panel but not the model. |
+| Does `updateModelContext` reach the model? | Yes, Claude refers to it on its next turn. |
+| Does Claude stay neutral on products? | In testing, yes: it listed the facts side by side with a general-information note. |
+
 ## 6. Products without giving advice
 
 Australian law treats a recommendation, or an opinion that could influence a decision, as financial product advice, and that requires an AFS licence. The demo therefore gives **factual information only**:
