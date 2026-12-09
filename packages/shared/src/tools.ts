@@ -49,6 +49,15 @@ export const API_BASE_META_NAME = 'cdfg-api-base';
 export const API_BASE_PLACEHOLDER = '__CDFG_API_BASE__';
 
 /**
+ * Build ID: a hash of the panel HTML and PUBLIC_URL, written into the panel (shown in its
+ * footer, sent with diagnostics) and used in its resource URI, so every panel can be traced to
+ * the build that served it.
+ */
+export const BUILD_META_NAME = 'cdfg-build';
+export const BUILD_PLACEHOLDER = '__CDFG_BUILD__';
+export const BUILD_ID_PATTERN = /^[0-9a-f]{8}$/;
+
+/**
  * Panel lifecycle events the panel reports to `POST /api/panel-event` (diagnostics). Only these
  * fixed names, a tool name and a short technical detail are sent: never user data.
  */

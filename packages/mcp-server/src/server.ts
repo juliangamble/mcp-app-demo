@@ -7,6 +7,7 @@ import {
 import panelHtml from '@cdfg/ui';
 import {
   API_BASE_PLACEHOLDER,
+  BUILD_PLACEHOLDER,
   PANEL_META_KEY,
   TOOL_NAMES,
   TOOL_RESULT_TEXT,
@@ -40,22 +41,51 @@ const NO_DETAILS_IN_CHAT =
   'Never ask for or accept personal details (name, email, password, phone, licence, amounts) in the chat: ' +
   'the user enters them only in the panel, which sends them directly to CD Financial Group.';
 
-const UI_META = { ui: { resourceUri: UI_RESOURCE_URI } };
+/** FNV-1a, 32-bit: a small synchronous content hash (not for security). */
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' };
 const escapeAttribute = (value: string) => value.replace(/[&"<>]/g, (c) => ESCAPES[c] ?? c);
 
-/** The panel HTML with the API base URL written in, so the panel can reach it from the start. */
+/** Build ID for this panel build and PUBLIC_URL (see BUILD_META_NAME). */
+export function panelBuildId(publicUrl: string): string {
+  return fnv1a(`${panelHtml}\n${publicUrl}`);
+}
+
+/**
+ * The panel's resource URI, with the build ID. Claude caches UI resources by URI, and kept
+ * showing an old build after the server changed (2026-12-09). A new build or PUBLIC_URL gives a
+ * new URI, so Claude has to fetch the current panel.
+ */
+export function panelResourceUri(publicUrl: string): string {
+  return `${UI_RESOURCE_URI}-${panelBuildId(publicUrl)}`;
+}
+
+/** Replaces a meta tag's content placeholder (the panel's script also contains the placeholder). */
+function fillMeta(html: string, placeholder: string, value: string): string {
+  const attribute = `content="${placeholder}"`;
+  if (!html.includes(attribute)) throw new Error(`Panel HTML has no ${placeholder} meta tag`);
+  return html.replace(attribute, `content="${escapeAttribute(value)}"`);
+}
+
+/** The panel HTML with the API base URL and build ID written in. */
 export function panelHtmlFor(publicUrl: string): string {
-  // Replace only the meta tag's attribute: the panel's script also contains the placeholder,
-  // to detect when it hasn't been replaced.
-  const attribute = `content="${API_BASE_PLACEHOLDER}"`;
-  if (!panelHtml.includes(attribute)) throw new Error('Panel HTML has no API base placeholder');
-  return panelHtml.replace(attribute, `content="${escapeAttribute(publicUrl)}"`);
+  const withApi = fillMeta(panelHtml, API_BASE_PLACEHOLDER, publicUrl);
+  return fillMeta(withApi, BUILD_PLACEHOLDER, panelBuildId(publicUrl));
 }
 
 export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
   const server = new McpServer(SERVER_INFO);
+  const html = panelHtmlFor(publicUrl);
+  const uri = panelResourceUri(publicUrl);
+  const UI_META = { ui: { resourceUri: uri } };
   const panelMeta = (): Record<string, PanelMeta> => ({ [PANEL_META_KEY]: { apiBase: publicUrl } });
 
   registerAppTool(
@@ -114,14 +144,14 @@ export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
   registerAppResource(
     server,
     'CD Financial Group panel',
-    UI_RESOURCE_URI,
+    uri,
     { description: 'CD Financial Group in-chat panel (internal demo)' },
     async () => ({
       contents: [
         {
-          uri: UI_RESOURCE_URI,
+          uri,
           mimeType: RESOURCE_MIME_TYPE,
-          text: panelHtmlFor(publicUrl),
+          text: html,
           // CSP belongs on the resource content (hosts ignore it on the tool): allow the panel to
           // call the CD Financial API directly and nothing else.
           _meta: { ui: { csp: { connectDomains: [publicUrl] }, prefersBorder: true } },

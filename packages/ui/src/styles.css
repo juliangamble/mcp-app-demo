@@ -97,6 +97,14 @@ h3 {
   color: var(--cd-text-muted);
 }
 
+.build {
+  margin-top: 16px;
+  text-align: right;
+  color: var(--cd-text-muted);
+  font-size: var(--font-text-xs-size, 11px);
+  opacity: 0.7;
+}
+
 .stage {
   margin-left: 6px;
   font-size: var(--font-text-xs-size, 12px);

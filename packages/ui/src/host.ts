@@ -8,6 +8,8 @@ import {
 import {
   API_BASE_META_NAME,
   API_BASE_PLACEHOLDER,
+  BUILD_META_NAME,
+  BUILD_PLACEHOLDER,
   viewForTool,
   type PanelEvent,
   type View,
@@ -54,13 +56,16 @@ export function subscribe(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+function readMeta(name: string, placeholder: string): string | undefined {
+  const value = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content.trim();
+  return value && value !== placeholder ? value : undefined;
+}
+
 /** CD Financial API base URL, written into the HTML by the server when it serves the panel. */
-export const API_BASE: string | undefined = (() => {
-  const value = document
-    .querySelector<HTMLMetaElement>(`meta[name="${API_BASE_META_NAME}"]`)
-    ?.content.trim();
-  return value && value !== API_BASE_PLACEHOLDER ? value : undefined;
-})();
+export const API_BASE = readMeta(API_BASE_META_NAME, API_BASE_PLACEHOLDER);
+
+/** Build ID of this panel, written in by the server (shown in the footer, sent with reports). */
+export const BUILD_ID = readMeta(BUILD_META_NAME, BUILD_PLACEHOLDER);
 
 const startedAt = performance.now();
 const seconds = () => Math.round((performance.now() - startedAt) / 100) / 10;
@@ -74,6 +79,7 @@ export function report(event: PanelEvent, detail?: string): void {
   if (!API_BASE) return;
   const body = JSON.stringify({
     event,
+    build: BUILD_ID,
     detail: detail?.slice(0, 200),
     tool: app.getHostContext()?.toolInfo?.tool.name,
     t: seconds(),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PANEL_META_KEY, TOOL_RESULT_TEXT, UI_RESOURCE_URI, productsAsText } from '@cdfg/shared';
-import { createMcpHandler } from './server.js';
+import { createMcpHandler, panelBuildId, panelResourceUri } from './server.js';
 
 const PUBLIC_URL = 'https://cdfg-demo.example.com';
 const handle = createMcpHandler({ publicUrl: PUBLIC_URL });
@@ -40,6 +40,13 @@ interface ListedTool {
 
 const call = (name: string) => rpc('tools/call', { name, arguments: {} });
 
+describe('panelResourceUri', () => {
+  it('is stable for the same build and changes with PUBLIC_URL', () => {
+    expect(panelResourceUri(PUBLIC_URL)).toBe(panelResourceUri(PUBLIC_URL));
+    expect(panelResourceUri('https://other.example.com')).not.toBe(panelResourceUri(PUBLIC_URL));
+  });
+});
+
 describe('MCP server', () => {
   it('initializes', async () => {
     const result = await rpc('initialize', {
@@ -59,7 +66,7 @@ describe('MCP server', () => {
     ]);
     for (const tool of tools) {
       expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toEqual([]);
-      expect(tool._meta?.ui?.resourceUri, tool.name).toBe(UI_RESOURCE_URI);
+      expect(tool._meta?.ui?.resourceUri, tool.name).toBe(panelResourceUri(PUBLIC_URL));
     }
   });
 
@@ -87,9 +94,11 @@ describe('MCP server', () => {
 
   it('serves the panel as one MCP Apps HTML resource, allowed to reach only the API', async () => {
     const { resources } = (await rpc('resources/list')) as { resources: { uri: string }[] };
-    expect(resources.map((r) => r.uri)).toEqual([UI_RESOURCE_URI]);
+    const uri = panelResourceUri(PUBLIC_URL);
+    expect(uri).toMatch(new RegExp(`^${UI_RESOURCE_URI}-[0-9a-f]{8}$`));
+    expect(resources.map((r) => r.uri)).toEqual([uri]);
 
-    const { contents } = (await rpc('resources/read', { uri: UI_RESOURCE_URI })) as {
+    const { contents } = (await rpc('resources/read', { uri })) as {
       contents: { mimeType: string; text: string; _meta: unknown }[];
     };
     expect(contents).toHaveLength(1);
@@ -99,6 +108,9 @@ describe('MCP server', () => {
     expect(panel!.text).not.toMatch(/<script[^>]+src=/); // single file: nothing to fetch
     expect(panel!.text).toContain(`<meta name="cdfg-api-base" content="${PUBLIC_URL}"`);
     expect(panel!.text).not.toContain('content="__CDFG_API_BASE__"');
+    const build = panelBuildId(PUBLIC_URL);
+    expect(uri).toBe(`${UI_RESOURCE_URI}-${build}`);
+    expect(panel!.text).toContain(`<meta name="cdfg-build" content="${build}"`);
     expect(panel!._meta).toEqual({
       ui: { csp: { connectDomains: [PUBLIC_URL] }, prefersBorder: true },
     });

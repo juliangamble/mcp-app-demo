@@ -1,6 +1,12 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { PANEL_EVENTS, TOOL_NAMES, type Config, type PanelEvent } from '@cdfg/shared';
+import {
+  BUILD_ID_PATTERN,
+  PANEL_EVENTS,
+  TOOL_NAMES,
+  type Config,
+  type PanelEvent,
+} from '@cdfg/shared';
 import { timingSafeEqualString } from './security.js';
 
 /**
@@ -28,6 +34,8 @@ export interface AppLogEntry {
 /** A panel lifecycle event (diagnostics): fixed names and technical details only. */
 export interface PanelEventEntry {
   event: PanelEvent;
+  /** Build ID of the panel that sent it. */
+  build: string | undefined;
   detail: string | undefined;
   tool: string | undefined;
   /** Seconds since the panel loaded. */
@@ -53,10 +61,11 @@ export function parsePanelEvent(body: string): PanelEventEntry | undefined {
     return undefined;
   }
   if (typeof data !== 'object' || data === null) return undefined;
-  const { event, detail, tool, t } = data as Record<string, unknown>;
+  const { event, build, detail, tool, t } = data as Record<string, unknown>;
   if (typeof event !== 'string' || !EVENTS.has(event)) return undefined;
   return {
     event: event as PanelEvent,
+    build: typeof build === 'string' && BUILD_ID_PATTERN.test(build) ? build : undefined,
     detail: typeof detail === 'string' ? detail.slice(0, 200) : undefined,
     tool: typeof tool === 'string' && TOOLS.has(tool) ? tool : undefined,
     t: typeof t === 'number' && Number.isFinite(t) ? t : undefined,

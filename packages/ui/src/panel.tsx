@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { View } from '@cdfg/shared/tools.js';
-import { getState, subscribe, type PanelState } from './host.js';
+import { BUILD_ID, getState, subscribe, type PanelState } from './host.js';
 import { LOGO_SVG } from './logo.js';
 import { ProductsView } from './views/products.js';
 import { SignupView } from './views/signup.js';
@@ -53,6 +53,7 @@ export function Panel() {
           <BalanceView onBack={() => setView('products')} />
         )}
       </main>
+      <footer class="build">Build {BUILD_ID ?? 'unknown'}</footer>
     </div>
   );
 }

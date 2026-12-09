@@ -158,6 +158,7 @@ describe('POST /api/panel-event', () => {
       app,
       JSON.stringify({
         event: 'connected',
+        build: '3f9a2c1e',
         tool: 'start_cd_signup',
         t: 1.2,
         detail: 'x',
@@ -165,13 +166,19 @@ describe('POST /api/panel-event', () => {
       }),
     );
     expect(res.status).toBe(204);
-    expect(events).toEqual([{ event: 'connected', tool: 'start_cd_signup', t: 1.2, detail: 'x' }]);
+    expect(events).toEqual([
+      { event: 'connected', build: '3f9a2c1e', tool: 'start_cd_signup', t: 1.2, detail: 'x' },
+    ]);
   });
 
-  it('drops unknown tool names and truncates long details', async () => {
+  it('drops unknown tools and bad build IDs, and truncates long details', async () => {
     const { app, events } = setup();
-    await send(app, JSON.stringify({ event: 'error', tool: 'other', detail: 'd'.repeat(500) }));
+    await send(
+      app,
+      JSON.stringify({ event: 'error', build: 'bad', tool: 'other', detail: 'd'.repeat(500) }),
+    );
     expect(events[0]?.tool).toBeUndefined();
+    expect(events[0]?.build).toBeUndefined();
     expect(events[0]?.detail).toHaveLength(200);
   });
 
