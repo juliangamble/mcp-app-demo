@@ -6,16 +6,36 @@ No real products, money or personal data. See [DESIGN.md](DESIGN.md) for the ful
 
 ## What it looks like
 
-A customer asks Claude a plain question, and the answer comes straight from CD Financial Group's own server: its current products, rates and fees, with links to each PDS and TMD. Claude presents the facts side by side without recommending one, which matters under Australian financial advice rules.
+A customer asks Claude a plain question, and CD Financial Group answers **inside the chat** with its own branded panel. The panel shows the products, rates and fees side by side, with links to each PDS and TMD, and an **Open a CD Cash Account** button. The facts come straight from CD Financial Group's server, and nothing is ranked or recommended, which matters under Australian financial advice rules.
 
 <p align="center">
-  <img src="docs/images/claude-products-answer.png" width="720"
-       alt="Claude web answering 'What does CD Financial Group offer for my cash?' with a table of three demo products (cash account, 12-month term deposit, managed fund) showing rate, fees, minimum and access, PDS and TMD links, and a general-information notice.">
+  <img src="docs/images/panel-products.png" width="720"
+       alt="Claude web: the user asks 'What does CD Financial Group offer for my cash?' and a CD Financial Group panel appears in the chat, with the logo, an internal-demo banner, three equal product cards (CD Cash Account, CD Term Deposit 12m, CD Diversified Growth Fund) listing type, indicative rate, fees, minimum and access with PDS and TMD links, a general-information notice, and an 'Open a CD Cash Account' button.">
 </p>
 
-Next, the same answer opens an interactive CD Financial Group panel inside the chat, where the customer opens an account, verifies their mobile, confirms their ID and makes a PayID deposit without leaving the conversation. Their details go from the panel straight to CD Financial Group; Claude is told only that sign-up succeeded.
+Claude then summarises the panel in plain words, still without telling the customer which product to choose:
 
-> **Status:** Claude web is connected to the server. The three tools open the in-chat panel: products view, with placeholder sign-up and balance views. The sign-up flow, balance and admin page come in later steps.
+<p align="center">
+  <img src="docs/images/panel-products-reply.png" width="720"
+       alt="Claude's reply below the panel: a short neutral summary of the three products, and a note that this is general information only, that it can't say which product suits the user, and that each product has a PDS and TMD worth reading.">
+</p>
+
+Personal details never pass through Claude. When the customer asks for their balance, the panel opens on sign-in, and Claude says it can't see the figure: the panel talks to CD Financial Group directly. Claude only ever receives fixed messages such as "Balance panel shown." The footer shows which build of the panel is running.
+
+<p align="center">
+  <img src="docs/images/panel-balance.png" width="720"
+       alt="Claude web: the user asks 'What's my CD balance?'; the CD Financial Group panel opens on 'Your CD Cash Account' with the reminder 'Please enter your details only in this form, not in the chat', a placeholder for sign-in, a 'Back to products' button and a build ID in the footer. Claude replies that it can't see the balance, which only shows inside the panel, and that sign-in details should be entered in the panel, not the chat.">
+</p>
+
+### Progress
+
+| Milestone | Status |
+|---|---|
+| Claude connects to CD Financial Group's server and answers from its product facts ([text answer](docs/images/claude-products-answer.png)) | ✅ Done |
+| Branded in-chat panel: products, sign-up and balance views, following Claude's theme | ✅ Done (sign-up and balance are placeholders) |
+| Sign-up: details, mobile verification, ID check, PayID deposit, all sent straight to CD Financial Group | Next |
+| Sign-in and balance, duplicate-email handling | Planned |
+| Admin page with demo reset, privacy and lock-down checks | Planned |
 
 ## Prerequisites
 
