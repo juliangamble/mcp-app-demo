@@ -97,6 +97,10 @@ h3 {
   color: var(--cd-text-muted);
 }
 
+.error {
+  color: var(--color-text-danger, light-dark(#b42318, #fda29b));
+}
+
 .card {
   background: var(--cd-surface);
   border: 1px solid var(--cd-border);

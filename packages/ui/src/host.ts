@@ -20,11 +20,18 @@ export interface PanelState {
   initialView: View;
   /** CD Financial API base URL, from the tool result's `_meta`. */
   apiBase: string | undefined;
+  /** Shown instead of the panel when connecting to the host fails. */
+  error: string | undefined;
 }
 
 type Listener = (state: PanelState) => void;
 
-let state: PanelState = { connected: false, initialView: 'products', apiBase: undefined };
+let state: PanelState = {
+  connected: false,
+  initialView: 'products',
+  apiBase: undefined,
+  error: undefined,
+};
 const listeners = new Set<Listener>();
 
 function update(patch: Partial<PanelState>) {
@@ -72,7 +79,13 @@ async function checkApi(apiBase: string) {
 }
 
 export async function connectToHost(): Promise<void> {
-  app.onhostcontextchanged = (context) => applyHostContext(context);
+  app.onhostcontextchanged = (context) => {
+    try {
+      applyHostContext(context);
+    } catch (err) {
+      console.warn('Could not apply the host theme', err);
+    }
+  };
   app.ontoolresult = (result) => {
     const meta = readPanelMeta(result._meta);
     if (meta && meta.apiBase !== state.apiBase) {
@@ -81,10 +94,21 @@ export async function connectToHost(): Promise<void> {
     }
   };
 
-  await app.connect();
+  try {
+    await app.connect();
+  } catch (err) {
+    console.error('Could not connect to the host', err);
+    update({ error: 'This panel could not connect to the chat. Please try again.' });
+    return;
+  }
   const context = app.getHostContext();
-  applyHostContext(context);
+  // Mark connected before theming, so a styling problem can't leave the panel on "Loading…".
   update({ connected: true, initialView: viewForTool(context?.toolInfo?.tool.name) });
+  try {
+    applyHostContext(context);
+  } catch (err) {
+    console.warn('Could not apply the host theme', err);
+  }
 }
 
 /** Opens a link in the user's browser via the host (links can't navigate the sandboxed iframe). */

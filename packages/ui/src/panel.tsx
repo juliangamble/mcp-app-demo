@@ -8,12 +8,17 @@ import { BalanceView } from './views/balance.js';
 
 function usePanelState(): PanelState {
   const [state, setState] = useState(getState);
-  useEffect(() => subscribe(setState), []);
+  useEffect(() => {
+    // Preact runs effects after paint, and the host handshake can finish before that: re-read
+    // the state when subscribing, or an update made in between is lost (stuck on "Loading…").
+    setState(getState());
+    return subscribe(setState);
+  }, []);
   return state;
 }
 
 export function Panel() {
-  const { connected, initialView } = usePanelState();
+  const { connected, error, initialView } = usePanelState();
   // The opening tool picks the first view; buttons inside the panel can move between views.
   const [view, setView] = useState<View | undefined>(undefined);
   const current = view ?? initialView;
@@ -32,7 +37,11 @@ export function Panel() {
         <strong>Internal demo.</strong> Fictional products, no real money. Use made-up details only.
       </p>
       <main>
-        {!connected ? (
+        {error ? (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        ) : !connected ? (
           <p class="muted">Loading…</p>
         ) : current === 'products' ? (
           <ProductsView onOpenAccount={() => setView('signup')} />
