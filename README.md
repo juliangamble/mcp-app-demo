@@ -107,6 +107,8 @@ ALLOWED_ORIGINS=https://test.claudemcpcontent.com node packages/node/dist/main.j
 
 `scripts/demo.sh` builds, starts the server with `.env` and runs the named Cloudflare tunnel, then waits until the public URL answers. Ctrl-C stops both. Tunnel logs go to `logs/tunnel.log`.
 
+Never paste the connector URL into a chat or an issue: it contains `MCP_SECRET`. If it leaks, run `scripts/rotate-mcp-secret.sh`. It replaces the secret in `.env`, updates the Keychain and copies the new URL. Then add the connector again and record the new panel origin.
+
 To add the connector in Claude, run `scripts/copy-connector-url.sh`: it copies the whole connector URL (`<PUBLIC_URL>/mcp/<MCP_SECRET>`) to the clipboard with nothing after it, and prints only a masked version. If Claude says the server "asked for sign-in" with **status 404**, the URL in the connector doesn't match `MCP_SECRET` exactly.
 
 The rest (the connector URL, the demo script, the admin page and reset) is documented in step 10.7. For now, see DESIGN.md §14.1.
@@ -120,7 +122,8 @@ The rest (the connector URL, the demo script, the admin page and reset) is docum
 | Tests can't find `@cdfg/...` | Run `pnpm build` first. Tests import other packages from their `dist/`. |
 | Every request returns 404 | Check the secret in the URL matches `MCP_SECRET`. Logs show `/mcp/:secret`, never the secret. |
 | `/api/...` returns 403 `Forbidden origin` | The browser's origin isn't in `ALLOWED_ORIGINS`. The log line shows the origin it came from. For Claude's panel, add that origin. |
-| The panel shows only "Loading…" | It couldn't connect to the host. It only works inside an MCP Apps host such as Claude, not opened directly in a browser. |
+| The panel shows only "Loading…" | It couldn't connect to the host. It only works inside an MCP Apps host such as Claude, not opened directly in a browser. In Claude, the stage and seconds under "Loading…" and the `"panel"` lines in the server log show where it stopped. |
+| The panel behaves like an older version | Compare the **Build** ID in the panel footer with the `build` in the server's `"panel"` log lines. Claude caches panels by resource URI, which is why the URI includes the build ID (`ui://cdfg/app-<build>`). Restart `demo.sh` after rebuilding, and start a new chat. |
 | Claude: "server asked for sign-in when checked (status **403**)" | Blocked before reaching the server, at the Cloudflare edge. Claude connects from the **US**: check WAF rules that block by country, and exclude the demo hostname. |
 | Claude: "… (status **404**)" | The connector URL doesn't match `MCP_SECRET` exactly (often a pasted newline or space). Remove the connector and add it again using `scripts/copy-connector-url.sh`. |
 | Claude: "… (status **530**)" | The tunnel isn't running: start `scripts/demo.sh`. |

@@ -124,6 +124,8 @@ Two logically separate services. Locally they run in one Node process behind one
 | What does the model see of a tool result? | Only the text `content`. `structuredContent` and `_meta` reach the panel but not the model. |
 | Does `updateModelContext` reach the model? | Yes, Claude refers to it on its next turn. |
 | Does Claude stay neutral on products? | In testing, yes: it listed the facts side by side with a general-information note. |
+| Does Claude cache the panel HTML? | Yes, by resource URI. So the URI carries a build ID: `ui://cdfg/app-<build>`, a hash of the panel HTML and `PUBLIC_URL`. The panel shows the same ID in its footer. |
+| Two panels in one chat? | Work, each in its own iframe (tested 2026-12-09). |
 
 ## 6. Products without giving advice
 
@@ -151,7 +153,9 @@ Australian law treats a recommendation, or an opinion that could influence a dec
 | `start_cd_signup` | model + app | none | `"Sign-up form shown."` | Sign-up |
 | `check_cd_balance` | model + app | none | `"Balance panel shown."` | Sign-in → Balance |
 
-All three use the same UI resource `ui://cdfg/app`, which picks the view from the tool name. Every result carries a fresh API session token for the UI.
+All three use the same UI resource, `ui://cdfg/app-<build>` (the build ID changes with every panel build, so Claude never serves a cached old panel). The panel picks the view from the tool name. Every result's `_meta` carries data for the panel only: the API base now, and an API session token from step 7.
+
+The server writes the API base URL and the build ID into the panel HTML when serving it. While loading, the panel reports fixed lifecycle events (no user data) to `POST /api/panel-event` for diagnostics; whether to keep this for the demo is TASKS 10.0.
 
 ## 8. Sign-up details
 
