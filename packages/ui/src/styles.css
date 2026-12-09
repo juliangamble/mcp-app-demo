@@ -97,6 +97,11 @@ h3 {
   color: var(--cd-text-muted);
 }
 
+.stage {
+  margin-left: 6px;
+  font-size: var(--font-text-xs-size, 12px);
+}
+
 .error {
   color: var(--color-text-danger, light-dark(#b42318, #fda29b));
 }

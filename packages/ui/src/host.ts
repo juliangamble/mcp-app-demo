@@ -5,7 +5,13 @@ import {
   applyHostStyleVariables,
   type McpUiHostContext,
 } from '@modelcontextprotocol/ext-apps';
-import { PANEL_META_KEY, viewForTool, type PanelMeta, type View } from '@cdfg/shared/tools.js';
+import {
+  API_BASE_META_NAME,
+  API_BASE_PLACEHOLDER,
+  viewForTool,
+  type PanelEvent,
+  type View,
+} from '@cdfg/shared/tools.js';
 
 /**
  * Connection to Claude (the MCP Apps host) and the panel's session state.
@@ -18,8 +24,8 @@ export interface PanelState {
   connected: boolean;
   /** The view the opening tool asked for. */
   initialView: View;
-  /** CD Financial API base URL, from the tool result's `_meta`. */
-  apiBase: string | undefined;
+  /** Where the connection to the host has got to, shown while loading. */
+  stage: string;
   /** Shown instead of the panel when connecting to the host fails. */
   error: string | undefined;
 }
@@ -29,7 +35,7 @@ type Listener = (state: PanelState) => void;
 let state: PanelState = {
   connected: false,
   initialView: 'products',
-  apiBase: undefined,
+  stage: 'Starting',
   error: undefined,
 };
 const listeners = new Set<Listener>();
@@ -48,70 +54,111 @@ export function subscribe(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
+/** CD Financial API base URL, written into the HTML by the server when it serves the panel. */
+export const API_BASE: string | undefined = (() => {
+  const value = document
+    .querySelector<HTMLMetaElement>(`meta[name="${API_BASE_META_NAME}"]`)
+    ?.content.trim();
+  return value && value !== API_BASE_PLACEHOLDER ? value : undefined;
+})();
+
+const startedAt = performance.now();
+const seconds = () => Math.round((performance.now() - startedAt) / 100) / 10;
+
+/**
+ * Reports a lifecycle event to the server log (diagnostics; DEV-NOTES). Sends only fixed event
+ * names, the tool name and short technical details, never anything the user typed. Uses a
+ * text/plain body so the browser sends it without a CORS preflight.
+ */
+export function report(event: PanelEvent, detail?: string): void {
+  if (!API_BASE) return;
+  const body = JSON.stringify({
+    event,
+    detail: detail?.slice(0, 200),
+    tool: app.getHostContext()?.toolInfo?.tool.name,
+    t: seconds(),
+  });
+  void fetch(`${API_BASE}/api/panel-event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body,
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
+const errorText = (err: unknown) =>
+  err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+
 export const app = new App({ name: 'cd-financial-group-panel', version: '0.1.0' });
 
 function applyHostContext(context: McpUiHostContext | undefined) {
   if (!context) return;
-  if (context.theme) applyDocumentTheme(context.theme);
-  if (context.styles?.variables) applyHostStyleVariables(context.styles.variables);
-  if (context.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
+  try {
+    if (context.theme) applyDocumentTheme(context.theme);
+    if (context.styles?.variables) applyHostStyleVariables(context.styles.variables);
+    if (context.styles?.css?.fonts) applyHostFonts(context.styles.css.fonts);
+  } catch (err) {
+    report('error', `theme: ${errorText(err)}`);
+  }
 }
 
-function readPanelMeta(meta: unknown): PanelMeta | undefined {
-  if (typeof meta !== 'object' || meta === null) return undefined;
-  const value = (meta as Record<string, unknown>)[PANEL_META_KEY];
-  if (typeof value !== 'object' || value === null) return undefined;
-  const apiBase = (value as Record<string, unknown>).apiBase;
-  return typeof apiBase === 'string' ? { apiBase } : undefined;
+export async function connectToHost(): Promise<void> {
+  report('loaded');
+  window.addEventListener('error', (e) => report('error', `window: ${e.message}`));
+  window.addEventListener('unhandledrejection', (e) =>
+    report('error', `unhandled: ${errorText(e.reason)}`),
+  );
+
+  // While waiting, show (and log) how long it has taken, so a hang is visible and diagnosable.
+  const waiting = setInterval(() => {
+    if (state.connected || state.error) return clearInterval(waiting);
+    const s = Math.round(seconds());
+    if (s === 5 || s === 20 || s === 60) report('still-waiting', state.stage);
+    update({ stage: state.stage.replace(/ \(\d+ s\)$/, '') + ` (${s} s)` });
+  }, 1000);
+
+  app.onhostcontextchanged = (context) => applyHostContext(context);
+  app.ontoolinput = () => report('tool-input');
+  app.ontoolresult = () => report('tool-result');
+  app.ontoolcancelled = () => report('tool-cancelled');
+  app.onerror = (err) => report('error', `protocol: ${errorText(err)}`);
+
+  update({ stage: 'Connecting to Claude' });
+  report('connect-start');
+  try {
+    await app.connect();
+  } catch (err) {
+    report('connect-error', errorText(err));
+    update({ error: 'This panel could not connect to the chat. Please try again.' });
+    return;
+  }
+
+  const context = app.getHostContext();
+  const tool = context?.toolInfo?.tool.name;
+  report('connected', `host=${app.getHostVersion()?.name ?? '?'} theme=${context?.theme ?? '?'}`);
+  // Mark connected before theming, so a styling problem can't leave the panel on "Loading…".
+  update({ connected: true, initialView: viewForTool(tool) });
+  applyHostContext(context);
+  void checkApi();
 }
 
 /**
  * Checks the panel can reach the CD Financial API directly (DESIGN §5.2). The server logs the
  * request's Origin, which is how the panel origin for ALLOWED_ORIGINS is recorded (TASKS 6.2).
  */
-async function checkApi(apiBase: string) {
+async function checkApi() {
+  if (!API_BASE) return;
   try {
-    const res = await fetch(`${apiBase}/api/health`);
-    if (!res.ok) console.warn(`CD Financial API health check: HTTP ${res.status}`);
+    const res = await fetch(`${API_BASE}/api/health`);
+    if (!res.ok) report('error', `health: HTTP ${res.status}`);
   } catch (err) {
-    console.warn('CD Financial API unreachable from the panel (CORS or CSP?)', err);
-  }
-}
-
-export async function connectToHost(): Promise<void> {
-  app.onhostcontextchanged = (context) => {
-    try {
-      applyHostContext(context);
-    } catch (err) {
-      console.warn('Could not apply the host theme', err);
-    }
-  };
-  app.ontoolresult = (result) => {
-    const meta = readPanelMeta(result._meta);
-    if (meta && meta.apiBase !== state.apiBase) {
-      update({ apiBase: meta.apiBase });
-      void checkApi(meta.apiBase);
-    }
-  };
-
-  try {
-    await app.connect();
-  } catch (err) {
-    console.error('Could not connect to the host', err);
-    update({ error: 'This panel could not connect to the chat. Please try again.' });
-    return;
-  }
-  const context = app.getHostContext();
-  // Mark connected before theming, so a styling problem can't leave the panel on "Loading…".
-  update({ connected: true, initialView: viewForTool(context?.toolInfo?.tool.name) });
-  try {
-    applyHostContext(context);
-  } catch (err) {
-    console.warn('Could not apply the host theme', err);
+    report('error', `health: ${errorText(err)}`);
   }
 }
 
 /** Opens a link in the user's browser via the host (links can't navigate the sandboxed iframe). */
 export function openExternal(url: string): void {
-  void app.openLink({ url }).catch((err: unknown) => console.warn('openLink failed', err));
+  void app
+    .openLink({ url })
+    .catch((err: unknown) => report('error', `openLink: ${errorText(err)}`));
 }

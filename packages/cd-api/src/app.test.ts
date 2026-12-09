@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Config } from '@cdfg/shared';
-import { createApp, redactPath, type AppLogEntry } from './app.js';
+import { createApp, redactPath, type AppLogEntry, type PanelEventEntry } from './app.js';
 import { timingSafeEqualString } from './security.js';
 
 const SECRET = 's'.repeat(48);
@@ -16,8 +16,14 @@ const config: Config = {
 function setup() {
   const mcpHandler = vi.fn(async () => new Response('mcp-ok'));
   const logs: AppLogEntry[] = [];
-  const app = createApp({ config, mcpHandler, log: (e) => logs.push(e) });
-  return { app, mcpHandler, logs };
+  const events: PanelEventEntry[] = [];
+  const app = createApp({
+    config,
+    mcpHandler,
+    log: (e) => logs.push(e),
+    onPanelEvent: (e) => events.push(e),
+  });
+  return { app, mcpHandler, logs, events };
 }
 
 describe('createApp', () => {
@@ -134,6 +140,56 @@ describe('/api', () => {
     const { app, logs } = setup();
     await app.request('/api/health');
     expect(logs[0]?.origin).toBeNull();
+  });
+});
+
+describe('POST /api/panel-event', () => {
+  const PANEL = 'https://abc.claudemcpcontent.com';
+  const send = (app: ReturnType<typeof setup>['app'], body: string, origin = PANEL) =>
+    app.request('/api/panel-event', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'text/plain' },
+      body,
+    });
+
+  it('records a known event with only the expected fields', async () => {
+    const { app, events } = setup();
+    const res = await send(
+      app,
+      JSON.stringify({
+        event: 'connected',
+        tool: 'start_cd_signup',
+        t: 1.2,
+        detail: 'x',
+        extra: 'y',
+      }),
+    );
+    expect(res.status).toBe(204);
+    expect(events).toEqual([{ event: 'connected', tool: 'start_cd_signup', t: 1.2, detail: 'x' }]);
+  });
+
+  it('drops unknown tool names and truncates long details', async () => {
+    const { app, events } = setup();
+    await send(app, JSON.stringify({ event: 'error', tool: 'other', detail: 'd'.repeat(500) }));
+    expect(events[0]?.tool).toBeUndefined();
+    expect(events[0]?.detail).toHaveLength(200);
+  });
+
+  it('rejects unknown events, bad JSON and large bodies', async () => {
+    const { app, events } = setup();
+    expect((await send(app, JSON.stringify({ event: 'name', detail: 'Jane' }))).status).toBe(400);
+    expect((await send(app, 'not json')).status).toBe(400);
+    expect(
+      (await send(app, JSON.stringify({ event: 'error', detail: 'x'.repeat(3000) }))).status,
+    ).toBe(413);
+    expect(events).toEqual([]);
+  });
+
+  it('refuses other origins', async () => {
+    const { app, events } = setup();
+    const res = await send(app, JSON.stringify({ event: 'loaded' }), 'https://evil.example');
+    expect(res.status).toBe(403);
+    expect(events).toEqual([]);
   });
 });
 

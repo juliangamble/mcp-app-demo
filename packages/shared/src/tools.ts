@@ -40,3 +40,27 @@ export function viewForTool(name: string | undefined): View {
   const entry = Object.entries(TOOL_NAMES).find(([, tool]) => tool === name);
   return entry ? (entry[0] as View) : 'products';
 }
+
+/**
+ * The server writes the API base URL into the panel HTML (a meta tag) when serving it, so the
+ * panel can reach the API before any tool result arrives.
+ */
+export const API_BASE_META_NAME = 'cdfg-api-base';
+export const API_BASE_PLACEHOLDER = '__CDFG_API_BASE__';
+
+/**
+ * Panel lifecycle events the panel reports to `POST /api/panel-event` (diagnostics). Only these
+ * fixed names, a tool name and a short technical detail are sent: never user data.
+ */
+export const PANEL_EVENTS = [
+  'loaded',
+  'connect-start',
+  'connected',
+  'connect-error',
+  'tool-input',
+  'tool-result',
+  'tool-cancelled',
+  'still-waiting',
+  'error',
+] as const;
+export type PanelEvent = (typeof PANEL_EVENTS)[number];

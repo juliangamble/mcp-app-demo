@@ -23,6 +23,8 @@ const app = createApp({
   config,
   mcpHandler: createMcpHandler({ publicUrl: config.PUBLIC_URL }),
   log: (entry) => console.log(JSON.stringify({ at: new Date().toISOString(), ...entry })),
+  onPanelEvent: ({ event, tool, t, detail }) =>
+    console.log(JSON.stringify({ at: new Date().toISOString(), panel: event, tool, t, detail })),
 });
 
 // Bound to loopback only: the tunnel is the sole way in from outside.

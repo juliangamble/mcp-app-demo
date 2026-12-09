@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import type { Config } from '@cdfg/shared';
+import { PANEL_EVENTS, TOOL_NAMES, type Config, type PanelEvent } from '@cdfg/shared';
 import { timingSafeEqualString } from './security.js';
 
 /**
@@ -25,10 +25,42 @@ export interface AppLogEntry {
   origin: string | null;
 }
 
+/** A panel lifecycle event (diagnostics): fixed names and technical details only. */
+export interface PanelEventEntry {
+  event: PanelEvent;
+  detail: string | undefined;
+  tool: string | undefined;
+  /** Seconds since the panel loaded. */
+  t: number | undefined;
+}
+
 export interface AppDeps {
   config: Config;
   mcpHandler: McpHandler;
   log?: (entry: AppLogEntry) => void;
+  onPanelEvent?: (entry: PanelEventEntry) => void;
+}
+
+const TOOLS = new Set<string>(Object.values(TOOL_NAMES));
+const EVENTS = new Set<string>(PANEL_EVENTS);
+
+/** Parses a panel event body, keeping only expected fields and shapes. */
+export function parsePanelEvent(body: string): PanelEventEntry | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (typeof data !== 'object' || data === null) return undefined;
+  const { event, detail, tool, t } = data as Record<string, unknown>;
+  if (typeof event !== 'string' || !EVENTS.has(event)) return undefined;
+  return {
+    event: event as PanelEvent,
+    detail: typeof detail === 'string' ? detail.slice(0, 200) : undefined,
+    tool: typeof tool === 'string' && TOOLS.has(tool) ? tool : undefined,
+    t: typeof t === 'number' && Number.isFinite(t) ? t : undefined,
+  };
 }
 
 /** Replaces the secret segment of an MCP path so it never appears in logs. */
@@ -36,7 +68,7 @@ export function redactPath(path: string): string {
   return path.replace(/^\/mcp\/[^/]+/, '/mcp/:secret');
 }
 
-export function createApp({ config, mcpHandler, log }: AppDeps): Hono {
+export function createApp({ config, mcpHandler, log, onPanelEvent }: AppDeps): Hono {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -79,6 +111,17 @@ export function createApp({ config, mcpHandler, log }: AppDeps): Hono {
     }),
   );
   api.get('/health', (c) => c.json({ ok: true }));
+  // Panel lifecycle diagnostics (text/plain, so no CORS preflight). Small bodies only.
+  api.post('/panel-event', async (c) => {
+    const length = Number(c.req.header('content-length') ?? '0');
+    if (length > 2048) return c.body(null, 413);
+    const body = await c.req.text();
+    if (body.length > 2048) return c.body(null, 413);
+    const entry = parsePanelEvent(body);
+    if (!entry) return c.body(null, 400);
+    onPanelEvent?.(entry);
+    return c.body(null, 204);
+  });
   app.route('/api', api);
 
   const admin = new Hono();

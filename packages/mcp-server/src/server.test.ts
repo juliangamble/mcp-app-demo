@@ -97,6 +97,8 @@ describe('MCP server', () => {
     expect(panel!.mimeType).toBe('text/html;profile=mcp-app');
     expect(panel!.text).toMatch(/^<!doctype html>/i);
     expect(panel!.text).not.toMatch(/<script[^>]+src=/); // single file: nothing to fetch
+    expect(panel!.text).toContain(`<meta name="cdfg-api-base" content="${PUBLIC_URL}"`);
+    expect(panel!.text).not.toContain('content="__CDFG_API_BASE__"');
     expect(panel!._meta).toEqual({
       ui: { csp: { connectDomains: [PUBLIC_URL] }, prefersBorder: true },
     });

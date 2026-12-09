@@ -6,6 +6,7 @@ import {
 } from '@modelcontextprotocol/ext-apps/server';
 import panelHtml from '@cdfg/ui';
 import {
+  API_BASE_PLACEHOLDER,
   PANEL_META_KEY,
   TOOL_NAMES,
   TOOL_RESULT_TEXT,
@@ -40,6 +41,18 @@ const NO_DETAILS_IN_CHAT =
   'the user enters them only in the panel, which sends them directly to CD Financial Group.';
 
 const UI_META = { ui: { resourceUri: UI_RESOURCE_URI } };
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' };
+const escapeAttribute = (value: string) => value.replace(/[&"<>]/g, (c) => ESCAPES[c] ?? c);
+
+/** The panel HTML with the API base URL written in, so the panel can reach it from the start. */
+export function panelHtmlFor(publicUrl: string): string {
+  // Replace only the meta tag's attribute: the panel's script also contains the placeholder,
+  // to detect when it hasn't been replaced.
+  const attribute = `content="${API_BASE_PLACEHOLDER}"`;
+  if (!panelHtml.includes(attribute)) throw new Error('Panel HTML has no API base placeholder');
+  return panelHtml.replace(attribute, `content="${escapeAttribute(publicUrl)}"`);
+}
 
 export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
   const server = new McpServer(SERVER_INFO);
@@ -108,7 +121,7 @@ export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
         {
           uri: UI_RESOURCE_URI,
           mimeType: RESOURCE_MIME_TYPE,
-          text: panelHtml,
+          text: panelHtmlFor(publicUrl),
           // CSP belongs on the resource content (hosts ignore it on the tool): allow the panel to
           // call the CD Financial API directly and nothing else.
           _meta: { ui: { csp: { connectDomains: [publicUrl] }, prefersBorder: true } },

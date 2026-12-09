@@ -18,7 +18,7 @@ function usePanelState(): PanelState {
 }
 
 export function Panel() {
-  const { connected, error, initialView } = usePanelState();
+  const { connected, error, initialView, stage } = usePanelState();
   // The opening tool picks the first view; buttons inside the panel can move between views.
   const [view, setView] = useState<View | undefined>(undefined);
   const current = view ?? initialView;
@@ -42,7 +42,9 @@ export function Panel() {
             {error}
           </p>
         ) : !connected ? (
-          <p class="muted">Loading…</p>
+          <p class="muted" aria-live="polite">
+            Loading… <span class="stage">{stage}</span>
+          </p>
         ) : current === 'products' ? (
           <ProductsView onOpenAccount={() => setView('signup')} />
         ) : current === 'signup' ? (
