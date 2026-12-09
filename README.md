@@ -15,7 +15,7 @@ A customer asks Claude a plain question, and the answer comes straight from CD F
 
 Next, the same answer opens an interactive CD Financial Group panel inside the chat, where the customer opens an account, verifies their mobile, confirms their ID and makes a PayID deposit without leaving the conversation. Their details go from the panel straight to CD Financial Group; Claude is told only that sign-up succeeded.
 
-> **Status:** Claude web is connected to the server, and `show_cd_products` returns the product facts as text (above). The in-chat panel, sign-up flow, balance and admin page come in later steps.
+> **Status:** Claude web is connected to the server. The three tools open the in-chat panel: products view, with placeholder sign-up and balance views. The sign-up flow, balance and admin page come in later steps.
 
 ## Prerequisites
 
@@ -62,13 +62,18 @@ Run from the repository root.
 
 ```
 packages/
-├── shared/       config validation (zod), product facts      ─┐
-├── mcp-server/   MCP tools (Web-standard transport)            ├─ runtime-agnostic: Node and Workers
-├── cd-api/       Hono app: /mcp/<secret>, /api/*, /admin      ─┘
+├── shared/       config validation (zod), product facts, tool names  ─┐
+├── mcp-server/   MCP tools + ui://cdfg/app resource                    ├─ runtime-agnostic: Node and Workers
+├── cd-api/       Hono app: /mcp/<secret>, /api/*, /admin              ─┘
+├── ui/           the in-chat panel (Preact), built by Vite into ONE HTML file
 └── node/         local entry: serves the Hono app on 127.0.0.1
 ```
 
-`ui/` (the in-chat panel) and `worker/` (Cloudflare Workers entry) are added in later steps.
+`worker/` (Cloudflare Workers entry) is added in a later step.
+
+**The panel (`ui/`)** is what Claude shows inside the chat. MCP Apps hosts render one HTML document in a sandboxed iframe, so Vite inlines all scripts, styles and the logo into `packages/ui/dist/index.html` (budget: 300 KB). The build also writes `dist/html.js`, which exports that HTML as a string, so `mcp-server` can serve it without file access (needed on Workers). `pnpm build` builds the panel first, then the TypeScript packages. The panel imports `shared` from source, through a Vite alias.
+
+The panel picks its first view from the tool that opened it (`show_cd_products`, `start_cd_signup` or `check_cd_balance`). It follows Claude's theme and design tokens, and falls back to its own light and dark colours. It keeps session data in memory only: ESLint forbids `localStorage`, `sessionStorage`, `indexedDB` and cookies there.
 
 The three runtime-agnostic packages must also run on Cloudflare Workers, so they use Web APIs only. ESLint rejects `node:*` imports, `process` and `Buffer` there. Pass configuration in, and use `fetch`, `Request`/`Response`, WebCrypto and `TextEncoder` instead.
 
@@ -114,6 +119,8 @@ The rest (the connector URL, the demo script, the admin page and reset) is docum
 | `EADDRINUSE` on start | Something else uses the port: `lsof -iTCP:3000 -sTCP:LISTEN`, then stop it or set `PORT`. |
 | Tests can't find `@cdfg/...` | Run `pnpm build` first. Tests import other packages from their `dist/`. |
 | Every request returns 404 | Check the secret in the URL matches `MCP_SECRET`. Logs show `/mcp/:secret`, never the secret. |
+| `/api/...` returns 403 `Forbidden origin` | The browser's origin isn't in `ALLOWED_ORIGINS`. The log line shows the origin it came from. For Claude's panel, add that origin. |
+| The panel shows only "Loading…" | It couldn't connect to the host. It only works inside an MCP Apps host such as Claude, not opened directly in a browser. |
 | Claude: "server asked for sign-in when checked (status **403**)" | Blocked before reaching the server, at the Cloudflare edge. Claude connects from the **US**: check WAF rules that block by country, and exclude the demo hostname. |
 | Claude: "… (status **404**)" | The connector URL doesn't match `MCP_SECRET` exactly (often a pasted newline or space). Remove the connector and add it again using `scripts/copy-connector-url.sh`. |
 | Claude: "… (status **530**)" | The tunnel isn't running: start `scripts/demo.sh`. |

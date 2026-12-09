@@ -1,35 +1,119 @@
 import { McpServer, WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
-import { productsAsText } from '@cdfg/shared';
+import {
+  RESOURCE_MIME_TYPE,
+  registerAppResource,
+  registerAppTool,
+} from '@modelcontextprotocol/ext-apps/server';
+import panelHtml from '@cdfg/ui';
+import {
+  PANEL_META_KEY,
+  TOOL_NAMES,
+  TOOL_RESULT_TEXT,
+  UI_RESOURCE_URI,
+  productsAsText,
+  type PanelMeta,
+} from '@cdfg/shared';
 
 /**
  * The CD Financial Group MCP server (DESIGN §7). Runtime-agnostic: it uses only the
  * Web-standard transport, so the same code serves Node (via Hono) and Cloudflare Workers.
  *
- * Privacy rule (DESIGN §5.2): tools take no personal data as input, and results contain only
- * static product facts or fixed status strings.
+ * Privacy rule (DESIGN §5.2): tools take no input, and what the model receives is only static
+ * product facts or fixed status strings. Panel-only data goes in the result's `_meta`.
  */
 
-export const SERVER_INFO = { name: 'cd-financial-group-demo', version: '0.1.0' } as const;
+export const SERVER_INFO = { name: 'cd-financial-group-demo', version: '0.2.0' } as const;
+
+export interface McpServerOptions {
+  /** Origin of the CD Financial API, which the panel calls directly (CSP connectDomains). */
+  publicUrl: string;
+}
 
 /** Guidance repeated in tool descriptions so Claude presents facts without advising (DESIGN §6). */
 const NEUTRAL =
   'Present this information neutrally and factually. Do not recommend, rank or compare products, ' +
   "and do not ask about the user's personal circumstances. This is an internal demo with fictional products.";
 
-export function createMcpServer(): McpServer {
-  const server = new McpServer(SERVER_INFO);
+/** Personal details belong in the panel, which sends them straight to CD (DESIGN §5.2). */
+const NO_DETAILS_IN_CHAT =
+  'Never ask for or accept personal details (name, email, password, phone, licence, amounts) in the chat: ' +
+  'the user enters them only in the panel, which sends them directly to CD Financial Group.';
 
-  server.registerTool(
-    'show_cd_products',
+const UI_META = { ui: { resourceUri: UI_RESOURCE_URI } };
+
+export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
+  const server = new McpServer(SERVER_INFO);
+  const panelMeta = (): Record<string, PanelMeta> => ({ [PANEL_META_KEY]: { apiBase: publicUrl } });
+
+  registerAppTool(
+    server,
+    TOOL_NAMES.products,
     {
       title: 'Show CD Financial Group products',
       description:
-        'Shows factual information about CD Financial Group (fictional demo brand) products: ' +
-        `the CD Cash Account, a 12-month term deposit and a managed fund. Takes no input. ${NEUTRAL}`,
+        'Shows factual information about CD Financial Group (fictional demo brand) products in an ' +
+        'interactive panel: the CD Cash Account, a 12-month term deposit and a managed fund. ' +
+        `The panel also lets the user open a CD Cash Account. Takes no input. ${NEUTRAL}`,
       annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: UI_META,
     },
     async () => ({
       content: [{ type: 'text', text: productsAsText() }],
+      _meta: panelMeta(),
+    }),
+  );
+
+  registerAppTool(
+    server,
+    TOOL_NAMES.signup,
+    {
+      title: 'Open a CD Cash Account',
+      description:
+        'Opens the CD Financial Group sign-up form for a CD Cash Account in an interactive panel. ' +
+        `Use it when the user wants to open an account or sign up. Takes no input. ${NO_DETAILS_IN_CHAT}`,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: UI_META,
+    },
+    async () => ({
+      content: [{ type: 'text', text: TOOL_RESULT_TEXT.signup }],
+      _meta: panelMeta(),
+    }),
+  );
+
+  registerAppTool(
+    server,
+    TOOL_NAMES.balance,
+    {
+      title: 'Check CD Cash Account balance',
+      description:
+        'Opens a panel where the user signs in to see their CD Cash Account balance. The balance is ' +
+        'shown only in the panel; you will not receive it. Takes no input. ' +
+        NO_DETAILS_IN_CHAT,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      _meta: UI_META,
+    },
+    async () => ({
+      content: [{ type: 'text', text: TOOL_RESULT_TEXT.balance }],
+      _meta: panelMeta(),
+    }),
+  );
+
+  registerAppResource(
+    server,
+    'CD Financial Group panel',
+    UI_RESOURCE_URI,
+    { description: 'CD Financial Group in-chat panel (internal demo)' },
+    async () => ({
+      contents: [
+        {
+          uri: UI_RESOURCE_URI,
+          mimeType: RESOURCE_MIME_TYPE,
+          text: panelHtml,
+          // CSP belongs on the resource content (hosts ignore it on the tool): allow the panel to
+          // call the CD Financial API directly and nothing else.
+          _meta: { ui: { csp: { connectDomains: [publicUrl] }, prefersBorder: true } },
+        },
+      ],
     }),
   );
 
@@ -37,16 +121,21 @@ export function createMcpServer(): McpServer {
 }
 
 /**
- * Handles one MCP request statelessly: a fresh server + transport per request, as in the spike
- * (which Claude web accepted). Only POST carries MCP messages; callers should send 405 for
- * other methods.
+ * Returns a stateless MCP request handler: a fresh server + transport per request, as in the
+ * spike (which Claude web accepted). Only POST carries MCP messages; callers send 405 otherwise.
  */
-export async function handleMcpRequest(request: Request): Promise<Response> {
-  const server = createMcpServer();
-  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-  await server.connect(transport);
-  // No explicit close: the SSE response body may still be streaming when this returns. Both
-  // objects are per-request and are collected once the response completes (the SDK's own
-  // stateless Hono example does the same).
-  return transport.handleRequest(request);
+export function createMcpHandler(
+  options: McpServerOptions,
+): (request: Request) => Promise<Response> {
+  return async (request) => {
+    const server = createMcpServer(options);
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+    });
+    await server.connect(transport);
+    // No explicit close: the SSE response body may still be streaming when this returns. Both
+    // objects are per-request and are collected once the response completes (the SDK's own
+    // stateless Hono example does the same).
+    return transport.handleRequest(request);
+  };
 }

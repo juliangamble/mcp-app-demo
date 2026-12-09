@@ -38,7 +38,7 @@ describe('createApp', () => {
     ['sub-path of the secret', `/mcp/${SECRET}/more`],
     ['root', '/'],
     ['unknown path', '/robots.txt'],
-    ['empty /api', '/api/balance'],
+    ['unknown /api route', '/api/balance'],
     ['empty /admin', '/admin'],
   ])('returns a plain 404 for %s', async (_name, path) => {
     const { app, mcpHandler } = setup();
@@ -88,6 +88,52 @@ describe('createApp', () => {
     expect(await res.text()).toBe('Internal error');
     expect(JSON.stringify(errors.mock.calls)).not.toContain('hunter2');
     errors.mockRestore();
+  });
+});
+
+describe('/api', () => {
+  const PANEL = 'https://abc.claudemcpcontent.com';
+
+  it('answers the health check for the panel origin, with CORS headers', async () => {
+    const { app } = setup();
+    const res = await app.request('/api/health', { headers: { Origin: PANEL } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PANEL);
+  });
+
+  it('allows a CORS preflight from the panel origin', async () => {
+    const { app } = setup();
+    const res = await app.request('/api/health', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: PANEL,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type, authorization',
+      },
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PANEL);
+    expect(res.headers.get('Access-Control-Allow-Headers')?.toLowerCase()).toContain(
+      'authorization',
+    );
+  });
+
+  it('refuses any other origin, including preflights, and logs which origin it was', async () => {
+    const { app, logs } = setup();
+    const evil = 'https://evil.example';
+    for (const method of ['GET', 'OPTIONS']) {
+      const res = await app.request('/api/health', { method, headers: { Origin: evil } });
+      expect(res.status, method).toBe(403);
+      expect(res.headers.get('Access-Control-Allow-Origin'), method).toBeNull();
+    }
+    expect(logs.map((l) => l.origin)).toEqual([evil, evil]);
+  });
+
+  it('logs a null origin for non-browser requests', async () => {
+    const { app, logs } = setup();
+    await app.request('/api/health');
+    expect(logs[0]?.origin).toBeNull();
   });
 });
 

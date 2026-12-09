@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server';
 import { createApp } from '@cdfg/cd-api';
-import { handleMcpRequest } from '@cdfg/mcp-server';
+import { createMcpHandler } from '@cdfg/mcp-server';
 import { ConfigError, loadConfig } from '@cdfg/shared';
 
 /** Local entry (DESIGN §14.1): one process serving /mcp/<secret>, /api and /admin on 127.0.0.1. */
@@ -21,7 +21,7 @@ const config = readConfig();
 
 const app = createApp({
   config,
-  mcpHandler: handleMcpRequest,
+  mcpHandler: createMcpHandler({ publicUrl: config.PUBLIC_URL }),
   log: (entry) => console.log(JSON.stringify({ at: new Date().toISOString(), ...entry })),
 });
 

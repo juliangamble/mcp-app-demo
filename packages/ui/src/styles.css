@@ -1,0 +1,197 @@
+/*
+ * Host-theme-aware styles (TASKS 6.4). Claude passes its design tokens as CSS variables
+ * (applyHostStyleVariables) and the theme as data-theme + color-scheme (applyDocumentTheme).
+ * Every var() has a light-dark() fallback, so the panel also looks right without host styles.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Brand (CD Financial Group placeholder palette) */
+  --cd-brand: light-dark(#0e5e5a, #5fb3ad);
+  --cd-brand-strong: light-dark(#0a4744, #8fd0ca);
+  --cd-on-brand: light-dark(#ffffff, #0b1f1e);
+  --cd-accent: #f2b544;
+  --cd-demo: light-dark(#c2410c, #fb923c);
+
+  /* Host tokens with fallbacks */
+  --cd-bg: var(--color-background-primary, light-dark(#ffffff, #1f1e1d));
+  --cd-surface: var(--color-background-secondary, light-dark(#f6f7f6, #2a2928));
+  --cd-text: var(--color-text-primary, light-dark(#14302e, #ecebe8));
+  --cd-text-muted: var(--color-text-secondary, light-dark(#55625f, #b5b2ab));
+  --cd-border: var(--color-border-primary, light-dark(#d9dedc, #3d3b38));
+  --cd-warning-bg: var(--color-background-warning, light-dark(#fff4e5, #3a2a12));
+  --cd-warning-text: var(--color-text-warning, light-dark(#7a3e00, #f6c27a));
+  --cd-radius: var(--border-radius-lg, 12px);
+  --cd-radius-sm: var(--border-radius-sm, 6px);
+  --cd-font: var(--font-sans, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--cd-bg);
+  color: var(--cd-text);
+  font-family: var(--cd-font);
+  font-size: var(--font-text-md-size, 15px);
+  line-height: var(--font-text-md-line-height, 1.5);
+}
+
+.panel {
+  padding: 16px;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.logo {
+  color: var(--cd-text);
+  width: 240px;
+  max-width: 70%;
+  line-height: 0;
+}
+.logo svg {
+  width: 100%;
+  height: auto;
+}
+
+.demo-banner {
+  margin: 0 0 16px;
+  padding: 8px 12px;
+  border-left: 4px solid var(--cd-demo);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-warning-bg);
+  color: var(--cd-warning-text);
+  font-size: var(--font-text-sm-size, 13px);
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: var(--font-heading-sm-size, 18px);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+h3 {
+  margin: 0 0 8px;
+  font-size: var(--font-text-lg-size, 16px);
+  font-weight: var(--font-weight-semibold, 600);
+}
+
+.muted {
+  color: var(--cd-text-muted);
+}
+
+.card {
+  background: var(--cd-surface);
+  border: 1px solid var(--cd-border);
+  border-radius: var(--cd-radius);
+  padding: 14px 16px;
+}
+
+/* Equal-width cards in a fixed order: no product stands out (DESIGN §6). */
+.products {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.product dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.product dl > div {
+  display: grid;
+  grid-template-columns: 7.5em 1fr;
+  gap: 8px;
+}
+.product dt {
+  color: var(--cd-text-muted);
+  font-size: var(--font-text-sm-size, 13px);
+}
+.product dd {
+  margin: 0;
+}
+
+.docs {
+  margin: 10px 0 0;
+  font-size: var(--font-text-sm-size, 13px);
+}
+
+.notice {
+  margin: 14px 0 0;
+  color: var(--cd-text-muted);
+  font-size: var(--font-text-sm-size, 13px);
+}
+
+.reminder {
+  margin: 0 0 12px;
+  font-size: var(--font-text-sm-size, 13px);
+  color: var(--cd-text-muted);
+}
+
+.placeholder p {
+  margin: 0 0 6px;
+}
+.placeholder p:last-child {
+  margin: 0;
+}
+
+.actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+button.primary,
+button.secondary {
+  border-radius: var(--cd-radius-sm);
+  padding: 9px 16px;
+  font-weight: var(--font-weight-medium, 500);
+}
+button.primary {
+  background: var(--cd-brand);
+  color: var(--cd-on-brand);
+  border: 1px solid var(--cd-brand);
+}
+button.primary:hover {
+  background: var(--cd-brand-strong);
+  border-color: var(--cd-brand-strong);
+}
+button.secondary {
+  background: transparent;
+  color: var(--cd-text);
+  border: 1px solid var(--cd-border);
+}
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--cd-brand);
+  text-decoration: underline;
+}
+button:focus-visible {
+  outline: 2px solid var(--color-ring-primary, var(--cd-brand));
+  outline-offset: 2px;
+}

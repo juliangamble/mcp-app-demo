@@ -7,10 +7,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "tsc -b",
-    "clean": "tsc -b --clean",
-    "typecheck": "tsc -b",
-    "dev": "concurrently -k -n tsc,node \"tsc -b -w --preserveWatchOutput\" \"node --watch --env-file-if-exists=.env packages/node/dist/main.js\"",
+    "build": "pnpm --filter @cdfg/ui build && tsc -b",
+    "clean": "tsc -b --clean && rm -rf packages/ui/dist",
+    "typecheck": "pnpm --filter @cdfg/ui typecheck && tsc -b",
+    "dev": "pnpm --filter @cdfg/ui build && concurrently -k -n ui,tsc,node \"pnpm --filter @cdfg/ui exec vite build --watch\" \"tsc -b -w --preserveWatchOutput\" \"node --watch --env-file-if-exists=.env packages/node/dist/main.js\"",
     "start": "node --env-file-if-exists=.env packages/node/dist/main.js",
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { productsAsText } from '@cdfg/shared';
-import { handleMcpRequest } from './server.js';
+import { PANEL_META_KEY, TOOL_RESULT_TEXT, UI_RESOURCE_URI, productsAsText } from '@cdfg/shared';
+import { createMcpHandler } from './server.js';
+
+const PUBLIC_URL = 'https://cdfg-demo.example.com';
+const handle = createMcpHandler({ publicUrl: PUBLIC_URL });
 
 /** Sends one JSON-RPC request the way Claude does, and returns the parsed result. */
 async function rpc(method: string, params: Record<string, unknown> = {}) {
-  const res = await handleMcpRequest(
-    new Request('https://cdfg-demo.example.com/mcp/secret', {
+  const res = await handle(
+    new Request(`${PUBLIC_URL}/mcp/secret`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -28,6 +31,15 @@ async function rpc(method: string, params: Record<string, unknown> = {}) {
   return message.result!;
 }
 
+interface ListedTool {
+  name: string;
+  description: string;
+  inputSchema: { properties?: object };
+  _meta?: { ui?: { resourceUri?: string } };
+}
+
+const call = (name: string) => rpc('tools/call', { name, arguments: {} });
+
 describe('MCP server', () => {
   it('initializes', async () => {
     const result = await rpc('initialize', {
@@ -38,20 +50,55 @@ describe('MCP server', () => {
     expect(result.serverInfo).toMatchObject({ name: 'cd-financial-group-demo' });
   });
 
-  it('lists show_cd_products with no inputs and a neutral description', async () => {
-    const { tools } = (await rpc('tools/list')) as {
-      tools: { name: string; description: string; inputSchema: { properties?: object } }[];
-    };
-    expect(tools.map((t) => t.name)).toEqual(['show_cd_products']);
-    const [tool] = tools;
-    expect(Object.keys(tool!.inputSchema.properties ?? {})).toEqual([]);
-    expect(tool!.description).toMatch(/Do not recommend/);
+  it('lists the three tools, with no inputs, all opening the panel', async () => {
+    const { tools } = (await rpc('tools/list')) as { tools: ListedTool[] };
+    expect(tools.map((t) => t.name)).toEqual([
+      'show_cd_products',
+      'start_cd_signup',
+      'check_cd_balance',
+    ]);
+    for (const tool of tools) {
+      expect(Object.keys(tool.inputSchema.properties ?? {}), tool.name).toEqual([]);
+      expect(tool._meta?.ui?.resourceUri, tool.name).toBe(UI_RESOURCE_URI);
+    }
   });
 
-  it('returns only the product facts text', async () => {
-    const result = await rpc('tools/call', { name: 'show_cd_products', arguments: {} });
-    expect(result.content).toEqual([{ type: 'text', text: productsAsText() }]);
-    expect(result.structuredContent).toBeUndefined();
-    expect(result.isError).toBeFalsy();
+  it('tells Claude not to advise, and not to take personal details in chat', async () => {
+    const { tools } = (await rpc('tools/list')) as { tools: ListedTool[] };
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t.description]));
+    expect(byName.show_cd_products).toMatch(/Do not recommend/);
+    expect(byName.start_cd_signup).toMatch(/Never ask for or accept personal details/);
+    expect(byName.check_cd_balance).toMatch(/Never ask for or accept personal details/);
+  });
+
+  it('gives the model only fixed text, and the panel its API base in _meta', async () => {
+    const expected = {
+      show_cd_products: productsAsText(),
+      start_cd_signup: TOOL_RESULT_TEXT.signup,
+      check_cd_balance: TOOL_RESULT_TEXT.balance,
+    };
+    for (const [name, text] of Object.entries(expected)) {
+      const result = await call(name);
+      expect(result.content, name).toEqual([{ type: 'text', text }]);
+      expect(result.structuredContent, name).toBeUndefined();
+      expect(result._meta, name).toEqual({ [PANEL_META_KEY]: { apiBase: PUBLIC_URL } });
+    }
+  });
+
+  it('serves the panel as one MCP Apps HTML resource, allowed to reach only the API', async () => {
+    const { resources } = (await rpc('resources/list')) as { resources: { uri: string }[] };
+    expect(resources.map((r) => r.uri)).toEqual([UI_RESOURCE_URI]);
+
+    const { contents } = (await rpc('resources/read', { uri: UI_RESOURCE_URI })) as {
+      contents: { mimeType: string; text: string; _meta: unknown }[];
+    };
+    expect(contents).toHaveLength(1);
+    const [panel] = contents;
+    expect(panel!.mimeType).toBe('text/html;profile=mcp-app');
+    expect(panel!.text).toMatch(/^<!doctype html>/i);
+    expect(panel!.text).not.toMatch(/<script[^>]+src=/); // single file: nothing to fetch
+    expect(panel!._meta).toEqual({
+      ui: { csp: { connectDomains: [PUBLIC_URL] }, prefersBorder: true },
+    });
   });
 });

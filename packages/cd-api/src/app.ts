@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
 import type { Config } from '@cdfg/shared';
 import { timingSafeEqualString } from './security.js';
 
@@ -6,7 +7,7 @@ import { timingSafeEqualString } from './security.js';
  * The HTTP app shared by the Node entry and (later) the Workers entry (DESIGN §5, §11).
  *
  *   /mcp/<MCP_SECRET>  MCP endpoint (handler injected, so this package doesn't depend on MCP)
- *   /api/*             CD Financial API (routes arrive in step 7)
+ *   /api/*             CD Financial API, called directly by the panel (CORS: ALLOWED_ORIGINS only)
  *   /admin             admin page (step 9)
  *
  * Anything else, including a wrong MCP secret, is a plain 404, so the server reveals nothing.
@@ -20,6 +21,8 @@ export interface AppLogEntry {
   path: string;
   status: number;
   ms: number;
+  /** Browser Origin header, if any (not personal data). Shows the panel's origin for CORS. */
+  origin: string | null;
 }
 
 export interface AppDeps {
@@ -47,6 +50,7 @@ export function createApp({ config, mcpHandler, log }: AppDeps): Hono {
       path: redactPath(c.req.path),
       status: c.res.status,
       ms: Date.now() - started,
+      origin: c.req.header('origin') ?? null,
     });
   });
 
@@ -58,6 +62,23 @@ export function createApp({ config, mcpHandler, log }: AppDeps): Hono {
   });
 
   const api = new Hono();
+  // Browsers calling the API must come from Claude's panel origin(s). A request from any other
+  // origin is refused outright (not just left without CORS headers), and the log shows the
+  // rejected origin, which is how a new panel origin is found (TASKS 6.2).
+  api.use(async (c, next) => {
+    const origin = c.req.header('origin');
+    if (origin && !config.ALLOWED_ORIGINS.includes(origin)) return c.text('Forbidden origin', 403);
+    await next();
+  });
+  api.use(
+    cors({
+      origin: config.ALLOWED_ORIGINS,
+      allowMethods: ['GET', 'POST'],
+      allowHeaders: ['Content-Type', 'Authorization'],
+      maxAge: 600,
+    }),
+  );
+  api.get('/health', (c) => c.json({ ok: true }));
   app.route('/api', api);
 
   const admin = new Hono();

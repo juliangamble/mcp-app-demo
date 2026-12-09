@@ -41,5 +41,28 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The in-chat panel: a browser bundle. Session data lives in memory only (DESIGN §20).
+    files: ['packages/ui/src/**/*.{ts,tsx}'],
+    languageOptions: { globals: { ...globals.browser } },
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'localStorage', message: 'Keep session data in memory only (DESIGN §20).' },
+        { name: 'sessionStorage', message: 'Keep session data in memory only (DESIGN §20).' },
+        { name: 'indexedDB', message: 'Keep session data in memory only (DESIGN §20).' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'document', property: 'cookie', message: 'No cookies (DESIGN §20).' },
+        { object: 'window', property: 'localStorage', message: 'Memory only (DESIGN §20).' },
+        { object: 'window', property: 'sessionStorage', message: 'Memory only (DESIGN §20).' },
+      ],
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ regex: '^node:', message: 'Browser code: no Node APIs.' }] },
+      ],
+    },
+  },
   prettier,
 );

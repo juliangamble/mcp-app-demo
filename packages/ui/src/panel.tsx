@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { View } from '@cdfg/shared/tools.js';
+import { getState, subscribe, type PanelState } from './host.js';
+import { LOGO_SVG } from './logo.js';
+import { ProductsView } from './views/products.js';
+import { SignupView } from './views/signup.js';
+import { BalanceView } from './views/balance.js';
+
+function usePanelState(): PanelState {
+  const [state, setState] = useState(getState);
+  useEffect(() => subscribe(setState), []);
+  return state;
+}
+
+export function Panel() {
+  const { connected, initialView } = usePanelState();
+  // The opening tool picks the first view; buttons inside the panel can move between views.
+  const [view, setView] = useState<View | undefined>(undefined);
+  const current = view ?? initialView;
+
+  return (
+    <div class="panel">
+      <header class="panel-header">
+        <div
+          class="logo"
+          role="img"
+          aria-label="CD Financial Group"
+          dangerouslySetInnerHTML={{ __html: LOGO_SVG }}
+        />
+      </header>
+      <p class="demo-banner" role="note">
+        <strong>Internal demo.</strong> Fictional products, no real money. Use made-up details only.
+      </p>
+      <main>
+        {!connected ? (
+          <p class="muted">Loading…</p>
+        ) : current === 'products' ? (
+          <ProductsView onOpenAccount={() => setView('signup')} />
+        ) : current === 'signup' ? (
+          <SignupView onBack={() => setView('products')} />
+        ) : (
+          <BalanceView onBack={() => setView('products')} />
+        )}
+      </main>
+    </div>
+  );
+}
