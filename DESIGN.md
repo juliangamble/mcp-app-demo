@@ -120,7 +120,7 @@ Two logically separate services. Locally they run in one Node process behind one
 |---|---|
 | Does Claude reach the server? | Yes, from US IP addresses with user agent `Claude-User`. Geo-blocking must leave the demo host open (14.1). |
 | Can the panel `fetch` the CD API directly? | Yes, with the API's origin in `connectDomains`. The request comes from the user's browser. |
-| Panel origin | `https://{hash}.claudemcpcontent.com`; the hash changes with the connector URL. |
+| Panel origin | `https://{hash}.claudemcpcontent.com`, **different in every conversation** (2026-12-10; ext-apps: the default sandbox origin is "typically per-conversation"). So `ALLOWED_ORIGINS` is `https://*.claudemcpcontent.com`, and the API token, not the origin, authorises each call. |
 | What does the model see of a tool result? | Only the text `content`. `structuredContent` and `_meta` reach the panel but not the model. |
 | Does `updateModelContext` reach the model? | Yes, Claude refers to it on its next turn. |
 | Does Claude stay neutral on products? | In testing, yes: it listed the facts side by side with a general-information note. |
@@ -247,7 +247,7 @@ The balance equals the deposit amount. **Interest is phase 2** (section 17).
 
 A possible later upgrade is OAuth on the connector, so only the presenter's sign-in works (see 8.5).
 
-**Claude sandbox origin (spike, 2026-12-07):** `https://6b69bad704cb6748cf39345414ac3235.claudemcpcontent.com`, recorded with a test connector URL. Claude gives each MCP App iframe an origin of the form `https://{hash}.claudemcpcontent.com`. The hash depends on the connector URL: two connector URLs gave two different origins in the spike. So record it again after adding the final `/mcp/<MCP_SECRET>` connector, put that value in `ALLOWED_ORIGINS`, and repeat whenever the connector URL changes (for example after rotating `MCP_SECRET`).
+**Claude sandbox origin (spike, 2026-12-07):** `https://6b69bad704cb6748cf39345414ac3235.claudemcpcontent.com`, recorded with a test connector URL. Claude gives each MCP App iframe an origin of the form `https://{hash}.claudemcpcontent.com`. The hash differs between conversations, not just between connector URLs (corrected 2026-12-10: a new chat on the same connector got a new origin). So `ALLOWED_ORIGINS` is the wildcard `https://*.claudemcpcontent.com` (one subdomain label, https only). That still refuses every other website; what authorises a call is the API token from the tool result.
 
 ## 12. Data model
 

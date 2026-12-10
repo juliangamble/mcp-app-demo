@@ -306,3 +306,32 @@ describe('timingSafeEqualString', () => {
     expect(timingSafeEqualString('é', 'e')).toBe(false);
   });
 });
+
+describe('wildcard ALLOWED_ORIGINS', () => {
+  it('lets any Claude panel origin through CORS, and still refuses others', async () => {
+    const store = new MemoryStore();
+    const app = createApp({
+      config: { ...config, ALLOWED_ORIGINS: ['https://*.claudemcpcontent.com'] },
+      mcpHandler: vi.fn(),
+      store,
+      cipher,
+      tokens: createTokenService(store),
+    });
+    const panel = 'https://f7fd5fdef368f27d41dbe6c03653cf7c.claudemcpcontent.com';
+    const preflight = await app.request('/api/signup/start', {
+      method: 'OPTIONS',
+      headers: {
+        Origin: panel,
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'authorization, content-type',
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe(panel);
+
+    const other = await app.request('/api/health', {
+      headers: { Origin: 'https://claudemcpcontent.com.evil.example' },
+    });
+    expect(other.status).toBe(403);
+  });
+});

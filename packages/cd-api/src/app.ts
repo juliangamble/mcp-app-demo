@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import {
   BUILD_ID_PATTERN,
+  isOriginAllowed,
   PANEL_EVENTS,
   TOOL_NAMES,
   type Config,
@@ -129,12 +130,14 @@ export function createApp({
   // rejected origin, which is how a new panel origin is found (TASKS 6.2).
   api.use(async (c, next) => {
     const origin = c.req.header('origin');
-    if (origin && !config.ALLOWED_ORIGINS.includes(origin)) return c.text('Forbidden origin', 403);
+    if (origin && !isOriginAllowed(origin, config.ALLOWED_ORIGINS)) {
+      return c.text('Forbidden origin', 403);
+    }
     await next();
   });
   api.use(
     cors({
-      origin: config.ALLOWED_ORIGINS,
+      origin: (origin) => (isOriginAllowed(origin, config.ALLOWED_ORIGINS) ? origin : null),
       allowMethods: ['GET', 'POST'],
       allowHeaders: ['Content-Type', 'Authorization'],
       maxAge: 600,

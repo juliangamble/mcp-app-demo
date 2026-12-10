@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, isOriginAllowed, loadConfig } from './config.js';
 
 const valid = {
   PUBLIC_URL: 'https://cdfg-demo.example.com',
@@ -77,6 +77,25 @@ describe('loadConfig', () => {
     );
   });
 
+  it('accepts a https wildcard entry, lower-cased', () => {
+    expect(
+      loadConfig({
+        ...valid,
+        ALLOWED_ORIGINS: 'https://*.ClaudeMcpContent.com, https://ok.example',
+      }).ALLOWED_ORIGINS,
+    ).toEqual(['https://*.claudemcpcontent.com', 'https://ok.example']);
+  });
+
+  it.each([
+    'https://*.com',
+    'http://*.example.com',
+    'https://*.*.example.com',
+    'https://a*.example.com',
+    'https://*.example.com/path',
+  ])('rejects the wildcard %s', (entry) => {
+    expect(problems({ ...valid, ALLOWED_ORIGINS: entry })[0]).toMatch(/^ALLOWED_ORIGINS\.0 /);
+  });
+
   it('never includes secret values in the error message', () => {
     const secret = 'leaky-secret-value';
     try {
@@ -86,5 +105,31 @@ describe('loadConfig', () => {
       return;
     }
     throw new Error('expected a ConfigError');
+  });
+});
+
+describe('isOriginAllowed', () => {
+  const allowed = ['https://*.claudemcpcontent.com', 'https://exact.example'];
+
+  it.each([
+    'https://f7fd5fdef368f27d41dbe6c03653cf7c.claudemcpcontent.com',
+    'https://D364EE7BDFA007B711FC5231C85E76A5.claudemcpcontent.com',
+    'https://exact.example',
+  ])('allows %s', (origin) => {
+    expect(isOriginAllowed(origin, allowed)).toBe(true);
+  });
+
+  it.each([
+    'https://claudemcpcontent.com',
+    'https://a.b.claudemcpcontent.com',
+    'http://abc.claudemcpcontent.com',
+    'https://abc.claudemcpcontent.com.evil.example',
+    'https://evilclaudemcpcontent.com',
+    'https://-abc.claudemcpcontent.com',
+    'https://abc.claudemcpcontent.com:8443',
+    'https://other.example',
+    'null',
+  ])('refuses %s', (origin) => {
+    expect(isOriginAllowed(origin, allowed)).toBe(false);
   });
 });

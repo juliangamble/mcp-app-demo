@@ -18,6 +18,48 @@ const origin = z.url({ protocol: /^https?$/ }).transform((value, ctx) => {
   return url.origin;
 });
 
+/**
+ * One ALLOWED_ORIGINS entry: an exact origin, or `https://*.<domain>` for any single subdomain
+ * label. Claude gives each conversation its own panel origin (`https://<hash>.claudemcpcontent.com`;
+ * found 2026-12-10), so a fixed list can't keep up; the API token is what authorises a call.
+ */
+const WILDCARD = /^https:\/\/\*\.((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})$/;
+
+const allowedOrigin = z.string().transform((value, ctx) => {
+  const lower = value.toLowerCase();
+  if (lower.includes('*')) {
+    if (!WILDCARD.test(lower)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'wildcard must look like https://*.example.com (one * label, then a domain)',
+      });
+      return z.NEVER;
+    }
+    return lower;
+  }
+  const parsed = origin.safeParse(value);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues)
+      ctx.addIssue({ code: 'custom', message: issue.message });
+    return z.NEVER;
+  }
+  return parsed.data;
+});
+
+/** True if `origin` is in the list, exactly or under a `https://*.<domain>` entry. */
+export function isOriginAllowed(origin: string, allowed: readonly string[]): boolean {
+  const candidate = origin.toLowerCase();
+  return allowed.some((entry) => {
+    if (entry === candidate) return true;
+    const suffix = WILDCARD.exec(entry)?.[1];
+    if (!suffix || !candidate.startsWith('https://') || !candidate.endsWith(`.${suffix}`)) {
+      return false;
+    }
+    const label = candidate.slice('https://'.length, -(suffix.length + 1));
+    return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label);
+  });
+}
+
 const isLocalhost = (value: string) => {
   const host = new URL(value).hostname;
   return host === 'localhost' || host === '127.0.0.1';
@@ -56,7 +98,7 @@ export const configSchema = z.object({
         .map((s) => s.trim())
         .filter(Boolean),
     )
-    .pipe(z.array(origin).min(1, 'must list at least one origin')),
+    .pipe(z.array(allowedOrigin).min(1, 'must list at least one origin')),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 });
 

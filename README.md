@@ -60,7 +60,7 @@ On macOS, `scripts/store-secrets.sh` copies the three secrets from `.env` into t
 | `MCP_SECRET` | Secret path segment: the MCP endpoint is `/mcp/<MCP_SECRET>`. At least 32 URL-safe characters. |
 | `ADMIN_PASSWORD` | Basic-auth password for `/admin`. At least 12 characters. |
 | `ENCRYPTION_KEY` | Base64 of exactly 32 bytes (AES-GCM key). |
-| `ALLOWED_ORIGINS` | Comma-separated origins the API accepts via CORS, e.g. Claude's `https://{hash}.claudemcpcontent.com`. |
+| `ALLOWED_ORIGINS` | Comma-separated origins the API accepts via CORS. Use `https://*.claudemcpcontent.com`: Claude gives each conversation its own panel origin. Exact origins also work (e.g. for local tests). |
 | `PORT` | Optional, default `3000`. |
 
 If a value is missing or invalid, the server refuses to start and lists every problem. It names the variable, never the value.
@@ -141,13 +141,13 @@ The rest (the connector URL, the demo script, the admin page and reset) is docum
 | `EADDRINUSE` on start | Something else uses the port: `lsof -iTCP:3000 -sTCP:LISTEN`, then stop it or set `PORT`. |
 | Tests can't find `@cdfg/...` | Run `pnpm build` first. Tests import other packages from their `dist/`. |
 | Every request returns 404 | Check the secret in the URL matches `MCP_SECRET`. Logs show `/mcp/:secret`, never the secret. |
-| `/api/...` returns 403 `Forbidden origin` | The browser's origin isn't in `ALLOWED_ORIGINS`. The log line shows the origin it came from. For Claude's panel, add that origin. |
+| `/api/...` returns 403 `Forbidden origin` (the panel says it couldn't reach CD Financial Group) | The browser's origin isn't in `ALLOWED_ORIGINS`. The log line shows the origin it came from. For Claude, set `ALLOWED_ORIGINS=https://*.claudemcpcontent.com`. |
 | The panel shows only "Loading…" | It couldn't connect to the host. It only works inside an MCP Apps host such as Claude, not opened directly in a browser. In Claude, the stage and seconds under "Loading…" and the `"panel"` lines in the server log show where it stopped. |
 | The panel behaves like an older version | Compare the **Build** ID in the panel footer with the `build` in the server's `"panel"` log lines. Claude caches panels by resource URI, which is why the URI includes the build ID (`ui://cdfg/app-<build>`). Restart `demo.sh` after rebuilding, and start a new chat. |
 | Claude: "server asked for sign-in when checked (status **403**)" | Blocked before reaching the server, at the Cloudflare edge. Claude connects from the **US**: check WAF rules that block by country, and exclude the demo hostname. |
 | Claude: "… (status **404**)" | The connector URL doesn't match `MCP_SECRET` exactly (often a pasted newline or space). Remove the connector and add it again using `scripts/copy-connector-url.sh`. |
 | Claude: "… (status **530**)" | The tunnel isn't running: start `scripts/demo.sh`. |
-| CORS errors from the panel | The panel's origin (`https://{hash}.claudemcpcontent.com`) changes with the connector URL. Update `ALLOWED_ORIGINS`. |
+| CORS errors from the panel | The panel's origin (`https://{hash}.claudemcpcontent.com`) is different in every conversation. Use the wildcard above rather than a single origin. |
 
 ## Keeping this README current
 
