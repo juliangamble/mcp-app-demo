@@ -254,15 +254,17 @@ accounts(id TEXT PK,            -- "CD-48213"
          full_name, email UNIQUE, mobile_e164, phone_verified INT,
          password_hash, password_salt,
          licence_state, licence_number_enc, licence_last3, licence_card_enc,
-         identity_status,        -- 'verified'
-         signup_step,            -- 'details'|'verify'|'identity'|'deposit'|'complete'
+         identity_status,        -- 'unchecked'|'verified'
+         signup_step,            -- 'verify'|'identity'|'deposit'|'complete' (created after details)
          created_at)
 deposits(id TEXT PK, account_id FK, amount_cents INT, method 'payid',
          reference, status, created_at)
 consents(account_id FK, kind, version, accepted_at)
 api_tokens(token PK, kind 'tool'|'session', account_id NULL, expires_at)
-otps(account_id FK, code, expires_at)
+otps(account_id FK, code, expires_at)   -- one live code per account
 ```
+
+Times are milliseconds since the epoch; emails are unique ignoring case. The `Store` interface (in `cd-api`) is async so the same routes work on SQLite (Node's built-in `node:sqlite`, in `packages/node`), D1 (Workers, later) and memory (tests). One shared contract test suite runs against every implementation. Schema changes are numbered migrations tracked with `PRAGMA user_version`.
 
 ## 13. Repository layout
 
@@ -274,10 +276,10 @@ mcp-app-demo/
 │   ├── mcp-server/src/            # tools + ui:// resource (runtime-agnostic)
 │   ├── cd-api/src/                # /api/* routes, /admin, services, stores
 │   │   ├── services/              # otp, identity (mock), payid (mock), crypto
-│   │   └── store/                 # Store interface, SqliteStore, D1Store
+│   │   └── store/                 # Store interface, MemoryStore, shared contract tests
 │   ├── ui/src/views/              # products, signup steps, signin, balance, done
-│   ├── node/                      # local entry: one process, /mcp/<secret> + /api + /admin
-│   └── worker/                    # Cloudflare Workers entry + wrangler.toml
+│   ├── node/                      # local entry: one process, /mcp/<secret> + /api + /admin; SqliteStore (node:sqlite)
+│   └── worker/                    # Cloudflare Workers entry + wrangler.toml; D1Store
 ├── DESIGN.md
 └── README.md
 ```
