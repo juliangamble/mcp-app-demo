@@ -78,13 +78,17 @@ export interface ConsentRecord {
   acceptedAt: number;
 }
 
-export type ApiTokenKind = 'tool' | 'session';
+/**
+ * `tool`: minted per tool call, identifies no one. `signup`: bound to an account during sign-up
+ * (verify, identity, deposit) and can't read the balance. `session`: a signed-in account.
+ */
+export type ApiTokenKind = 'tool' | 'signup' | 'session';
 
 export interface ApiTokenRecord {
   /** The lookup key. Callers may store a hash of the token rather than the token itself. */
   token: string;
   kind: ApiTokenKind;
-  /** Null for tool tokens, which are minted before anyone signs in. */
+  /** Null for tool tokens, which are minted before anyone signs up or signs in. */
   accountId: string | null;
   expiresAt: number;
 }

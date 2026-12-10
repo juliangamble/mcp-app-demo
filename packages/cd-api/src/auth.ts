@@ -8,6 +8,9 @@ import type { ApiTokenKind, Store } from './store/types.js';
  * - A `tool` token is minted for every tool call and travels to the panel in the tool result's
  *   `_meta`, which Claude's model never sees (spike 2.5). It lets the panel call the API for
  *   10 minutes, and identifies no one.
+ * - A `signup` token is minted when sign-up starts and is bound to the new account. It allows the
+ *   remaining sign-up steps only, so the panel never has to send an account number the server
+ *   would have to trust.
  * - A `session` token is minted at the end of sign-up and at sign-in, and is bound to an account.
  *
  * Only a SHA-256 hash of each token is stored, so a copy of the database can't be used to call
@@ -15,6 +18,7 @@ import type { ApiTokenKind, Store } from './store/types.js';
  */
 
 export const TOOL_TOKEN_TTL_MS = 10 * 60 * 1000;
+export const SIGNUP_TOKEN_TTL_MS = 30 * 60 * 1000;
 export const SESSION_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 export interface IssuedToken {
@@ -30,6 +34,7 @@ export interface AuthContext {
 
 export interface TokenService {
   mintToolToken(): Promise<IssuedToken>;
+  mintSignupToken(accountId: string): Promise<IssuedToken>;
   mintSessionToken(accountId: string): Promise<IssuedToken>;
   /** The token's details, or null if it is unknown or expired. */
   verify(token: string): Promise<AuthContext | null>;
@@ -50,6 +55,7 @@ export function createTokenService(store: Store, now: () => number = Date.now): 
 
   return {
     mintToolToken: () => mint('tool', null, TOOL_TOKEN_TTL_MS),
+    mintSignupToken: (accountId) => mint('signup', accountId, SIGNUP_TOKEN_TTL_MS),
     mintSessionToken: (accountId) => mint('session', accountId, SESSION_TOKEN_TTL_MS),
     async verify(token) {
       const record = await store.getToken(await hashToken(token), now());
@@ -78,7 +84,7 @@ const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/;
  */
 export function requireToken(
   tokens: TokenService,
-  kinds: readonly ApiTokenKind[] = ['tool', 'session'],
+  kinds: readonly ApiTokenKind[] = ['tool', 'signup', 'session'],
 ): MiddlewareHandler<{ Variables: AuthVariables }> {
   return async (c, next) => {
     const match = BEARER.exec(c.req.header('authorization') ?? '');

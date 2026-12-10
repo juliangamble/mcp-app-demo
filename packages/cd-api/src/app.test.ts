@@ -26,6 +26,8 @@ function setup() {
     config,
     mcpHandler,
     tokens,
+    store,
+    now: () => clock.now,
     log: (e) => logs.push(e),
     onPanelEvent: (e) => events.push(e),
   });
@@ -94,7 +96,8 @@ describe('createApp', () => {
       throw new Error('database password is hunter2');
     });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const app = createApp({ config, mcpHandler, tokens: createTokenService(new MemoryStore()) });
+    const store = new MemoryStore();
+    const app = createApp({ config, mcpHandler, store, tokens: createTokenService(store) });
     const res = await app.request(`/mcp/${SECRET}`, { method: 'POST' });
     expect(res.status).toBe(500);
     expect(await res.text()).toBe('Internal error');

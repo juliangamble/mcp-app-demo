@@ -39,6 +39,7 @@ const app = createApp({
     mintToken: () => tokens.mintToolToken(),
   }),
   tokens,
+  store,
   log: (entry) => console.log(JSON.stringify({ at: new Date().toISOString(), ...entry })),
   onPanelEvent: ({ event, build, tool, t, detail }) =>
     console.log(

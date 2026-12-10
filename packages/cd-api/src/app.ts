@@ -8,7 +8,9 @@ import {
   type PanelEvent,
 } from '@cdfg/shared';
 import { requireToken, type AuthVariables, type TokenService } from './auth.js';
+import { registerSignupRoutes } from './routes/signup.js';
 import { timingSafeEqualString } from './security.js';
+import type { Store } from './store/types.js';
 
 /**
  * The HTTP app shared by the Node entry and (later) the Workers entry (DESIGN §5, §11).
@@ -49,6 +51,9 @@ export interface AppDeps {
   mcpHandler: McpHandler;
   /** Verifies API tokens; the same service mints the tool tokens the MCP server hands out. */
   tokens: TokenService;
+  store: Store;
+  /** Clock, in milliseconds since the epoch (tests pass a fixed one). */
+  now?: () => number;
   log?: (entry: AppLogEntry) => void;
   onPanelEvent?: (entry: PanelEventEntry) => void;
 }
@@ -81,7 +86,15 @@ export function redactPath(path: string): string {
   return path.replace(/^\/mcp\/[^/]+/, '/mcp/:secret');
 }
 
-export function createApp({ config, mcpHandler, tokens, log, onPanelEvent }: AppDeps): Hono {
+export function createApp({
+  config,
+  mcpHandler,
+  tokens,
+  store,
+  now = Date.now,
+  log,
+  onPanelEvent,
+}: AppDeps): Hono {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -140,6 +153,7 @@ export function createApp({ config, mcpHandler, tokens, log, onPanelEvent }: App
     const { kind, expiresAt } = c.get('auth');
     return c.json({ kind, expiresAt });
   });
+  registerSignupRoutes(api, { store, tokens, now });
   app.route('/api', api);
 
   const admin = new Hono();
