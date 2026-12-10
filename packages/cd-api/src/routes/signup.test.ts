@@ -1,19 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { IDENTITY_CONSENT_VERSION, type Config } from '@cdfg/shared';
+import {
+  IDENTITY_CONSENT_VERSION,
+  type Config,
+  type DepositConfirmResponse,
+  type IdentityResponse,
+  type OtpVerifyResponse,
+  type SignupStartResponse,
+} from '@cdfg/shared';
 import { createApp, type AppLogEntry } from '../app.js';
 import { SESSION_TOKEN_TTL_MS, SIGNUP_TOKEN_TTL_MS, createTokenService } from '../auth.js';
 import { verifyPassword } from '../services/crypto.js';
 import { createFieldCipher } from '../services/crypto.js';
 import { MemoryStore } from '../store/memory.js';
 import type { NewAccount } from '../store/types.js';
-import {
-  OTP_TTL_MS,
-  createAccountWithUniqueId,
-  type DepositConfirmResponse,
-  type IdentityResponse,
-  type OtpVerifyResponse,
-  type SignupStartResponse,
-} from './signup.js';
+import { OTP_TTL_MS, createAccountWithUniqueId } from './signup.js';
 
 const PANEL = 'https://abc.claudemcpcontent.com';
 const config: Config = {

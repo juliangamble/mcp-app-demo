@@ -1,4 +1,4 @@
-import type { AuState } from '@cdfg/shared';
+import type { AuState, SignupStep } from '@cdfg/shared';
 
 /**
  * Storage for the demo (DESIGN §12). The interface is async and runtime-agnostic so it can be
@@ -9,9 +9,7 @@ import type { AuState } from '@cdfg/shared';
  * licence or card numbers.
  */
 
-/** Where an account is in sign-up. Accounts are created after the details step. */
-export const SIGNUP_STEPS = ['verify', 'identity', 'deposit', 'complete'] as const;
-export type SignupStep = (typeof SIGNUP_STEPS)[number];
+export { SIGNUP_STEPS, type SignupStep } from '@cdfg/shared';
 
 export type IdentityStatus = 'unchecked' | 'verified';
 

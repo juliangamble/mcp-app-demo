@@ -189,21 +189,26 @@ export interface ApiResult<T> {
 }
 
 /**
- * Calls the CD Financial API directly (not through Claude) with the panel's Bearer token.
+ * Calls the CD Financial API directly (not through Claude) with a Bearer token: the tool
+ * result's token by default, or `token` (e.g. the signup token, which sign-up keeps in memory).
  * Status 0 means the request never got an answer (offline, CORS or no token yet); 401 means
  * the token is missing or expired, and the user should ask Claude to open the panel again.
  */
 export async function apiFetch<T>(
   path: string,
-  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+  init: { method?: 'GET' | 'POST'; body?: unknown; token?: string } = {},
 ): Promise<ApiResult<T>> {
-  if (!API_BASE || !apiToken) return { ok: false, status: 0, body: undefined };
-  if (Date.now() >= apiToken.expiresAt) return { ok: false, status: 401, body: undefined };
+  if (!API_BASE) return { ok: false, status: 0, body: undefined };
+  const token = init.token ?? apiToken?.value;
+  if (!token) return { ok: false, status: 0, body: undefined };
+  if (!init.token && apiToken && Date.now() >= apiToken.expiresAt) {
+    return { ok: false, status: 401, body: undefined };
+  }
   try {
     const res = await fetch(`${API_BASE}/api${path}`, {
       method: init.method ?? 'GET',
       headers: {
-        Authorization: `Bearer ${apiToken.value}`,
+        Authorization: `Bearer ${token}`,
         ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: init.body === undefined ? null : JSON.stringify(init.body),

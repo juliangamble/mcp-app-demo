@@ -7,6 +7,10 @@ import {
   identitySchema,
   otpVerifySchema,
   signupStartSchema,
+  type DepositConfirmResponse,
+  type IdentityResponse,
+  type OtpVerifyResponse,
+  type SignupStartResponse,
 } from '@cdfg/shared';
 import { requireToken, type AuthVariables, type TokenService } from '../auth.js';
 import { timingSafeEqualString } from '../security.js';
@@ -79,25 +83,6 @@ export async function createAccountWithUniqueId(
   throw new Error('No free account number');
 }
 
-export interface SignupStartResponse {
-  accountId: string;
-  step: AccountRecord['signupStep'];
-  /** Demo only: the "SMS" code, shown on screen instead of being texted (DESIGN §8.1). */
-  demoOtp: string;
-  /** Bearer token for the rest of sign-up, bound to this account. */
-  signupToken: string;
-  signupTokenExpiresAt: number;
-}
-
-export interface StepResponse {
-  step: AccountRecord['signupStep'];
-}
-
-export interface OtpVerifyResponse extends StepResponse {
-  /** False when the customer skipped the code (allowed in the demo). */
-  phoneVerified: boolean;
-}
-
 /**
  * Loads the signup token's account and checks it is at the expected step. Returns the account,
  * or a ready error: 404 `account_gone` (e.g. after a demo reset) or 409 `wrong_step` with the
@@ -115,22 +100,6 @@ async function accountAtStep(
     return { ok: false, response: c.json({ error: 'wrong_step', step: account.signupStep }, 409) };
   }
   return { ok: true, account };
-}
-
-export interface IdentityResponse extends StepResponse {
-  identityStatus: AccountRecord['identityStatus'];
-  /** Last three characters of the licence number, for "Licence ending 678". */
-  licenceLast3: string;
-}
-
-export interface DepositConfirmResponse extends StepResponse {
-  accountId: string;
-  /** The deposit just recorded, in cents. */
-  depositCents: number;
-  balanceCents: number;
-  /** Bearer token for the signed-in account; replaces the signup token, which stops working. */
-  sessionToken: string;
-  sessionTokenExpiresAt: number;
 }
 
 export function registerSignupRoutes(

@@ -128,3 +128,15 @@ describe('MCP server', () => {
     });
   });
 });
+
+describe('panel HTML', () => {
+  it('has no payment-card autofill hints (TASKS 7.9)', async () => {
+    const { default: html } = await import('@cdfg/ui');
+    expect(html).not.toMatch(/cc-(?:number|name|exp|csc|type|given|family|additional)/i);
+  });
+
+  it('stays within the size budget', async () => {
+    const { default: html } = await import('@cdfg/ui');
+    expect(new TextEncoder().encode(html).length).toBeLessThan(300 * 1024);
+  });
+});
