@@ -7,13 +7,15 @@ import {
   type Config,
   type PanelEvent,
 } from '@cdfg/shared';
+import { requireToken, type AuthVariables, type TokenService } from './auth.js';
 import { timingSafeEqualString } from './security.js';
 
 /**
  * The HTTP app shared by the Node entry and (later) the Workers entry (DESIGN §5, §11).
  *
  *   /mcp/<MCP_SECRET>  MCP endpoint (handler injected, so this package doesn't depend on MCP)
- *   /api/*             CD Financial API, called directly by the panel (CORS: ALLOWED_ORIGINS only)
+ *   /api/*             CD Financial API, called directly by the panel (CORS: ALLOWED_ORIGINS only;
+ *                      every route except /health and /panel-event needs a Bearer token)
  *   /admin             admin page (step 9)
  *
  * Anything else, including a wrong MCP secret, is a plain 404, so the server reveals nothing.
@@ -45,6 +47,8 @@ export interface PanelEventEntry {
 export interface AppDeps {
   config: Config;
   mcpHandler: McpHandler;
+  /** Verifies API tokens; the same service mints the tool tokens the MCP server hands out. */
+  tokens: TokenService;
   log?: (entry: AppLogEntry) => void;
   onPanelEvent?: (entry: PanelEventEntry) => void;
 }
@@ -77,7 +81,7 @@ export function redactPath(path: string): string {
   return path.replace(/^\/mcp\/[^/]+/, '/mcp/:secret');
 }
 
-export function createApp({ config, mcpHandler, log, onPanelEvent }: AppDeps): Hono {
+export function createApp({ config, mcpHandler, tokens, log, onPanelEvent }: AppDeps): Hono {
   const app = new Hono();
 
   app.use(async (c, next) => {
@@ -102,7 +106,7 @@ export function createApp({ config, mcpHandler, log, onPanelEvent }: AppDeps): H
     return mcpHandler(c.req.raw);
   });
 
-  const api = new Hono();
+  const api = new Hono<{ Variables: AuthVariables }>();
   // Browsers calling the API must come from Claude's panel origin(s). A request from any other
   // origin is refused outright (not just left without CORS headers), and the log shows the
   // rejected origin, which is how a new panel origin is found (TASKS 6.2).
@@ -130,6 +134,11 @@ export function createApp({ config, mcpHandler, log, onPanelEvent }: AppDeps): H
     if (!entry) return c.body(null, 400);
     onPanelEvent?.(entry);
     return c.body(null, 204);
+  });
+  // What the panel's token allows, and until when. No account details: the panel knows those.
+  api.get('/session', requireToken(tokens), (c) => {
+    const { kind, expiresAt } = c.get('auth');
+    return c.json({ kind, expiresAt });
   });
   app.route('/api', api);
 

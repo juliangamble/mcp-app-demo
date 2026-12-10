@@ -3,7 +3,12 @@ import { PANEL_META_KEY, TOOL_RESULT_TEXT, UI_RESOURCE_URI, productsAsText } fro
 import { createMcpHandler, panelBuildId, panelResourceUri } from './server.js';
 
 const PUBLIC_URL = 'https://cdfg-demo.example.com';
-const handle = createMcpHandler({ publicUrl: PUBLIC_URL });
+let minted = 0;
+const EXPIRES_AT = Date.UTC(2026, 11, 10, 9, 10);
+const handle = createMcpHandler({
+  publicUrl: PUBLIC_URL,
+  mintToken: async () => ({ token: `test-token-${++minted}`, expiresAt: EXPIRES_AT }),
+});
 
 /** Sends one JSON-RPC request the way Claude does, and returns the parsed result. */
 async function rpc(method: string, params: Record<string, unknown> = {}) {
@@ -78,7 +83,7 @@ describe('MCP server', () => {
     expect(byName.check_cd_balance).toMatch(/Never ask for or accept personal details/);
   });
 
-  it('gives the model only fixed text, and the panel its API base in _meta', async () => {
+  it('gives the model only fixed text, and the panel its API base and a fresh token in _meta', async () => {
     const expected = {
       show_cd_products: productsAsText(),
       start_cd_signup: TOOL_RESULT_TEXT.signup,
@@ -88,7 +93,14 @@ describe('MCP server', () => {
       const result = await call(name);
       expect(result.content, name).toEqual([{ type: 'text', text }]);
       expect(result.structuredContent, name).toBeUndefined();
-      expect(result._meta, name).toEqual({ [PANEL_META_KEY]: { apiBase: PUBLIC_URL } });
+      expect(result._meta, name).toEqual({
+        [PANEL_META_KEY]: {
+          apiBase: PUBLIC_URL,
+          token: `test-token-${minted}`,
+          tokenExpiresAt: EXPIRES_AT,
+        },
+      });
+      expect(JSON.stringify(result.content), name).not.toContain('test-token');
     }
   });
 

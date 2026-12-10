@@ -29,6 +29,11 @@ export const SERVER_INFO = { name: 'cd-financial-group-demo', version: '0.2.0' }
 export interface McpServerOptions {
   /** Origin of the CD Financial API, which the panel calls directly (CSP connectDomains). */
   publicUrl: string;
+  /**
+   * Mints a short-lived API token for the panel opened by one tool call (cd-api's
+   * TokenService.mintToolToken; injected so this package doesn't depend on the store).
+   */
+  mintToken: () => Promise<{ token: string; expiresAt: number }>;
 }
 
 /** Guidance repeated in tool descriptions so Claude presents facts without advising (DESIGN §6). */
@@ -81,12 +86,16 @@ export function panelHtmlFor(publicUrl: string): string {
   return fillMeta(withApi, BUILD_PLACEHOLDER, panelBuildId(publicUrl));
 }
 
-export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
+export function createMcpServer({ publicUrl, mintToken }: McpServerOptions): McpServer {
   const server = new McpServer(SERVER_INFO);
   const html = panelHtmlFor(publicUrl);
   const uri = panelResourceUri(publicUrl);
   const UI_META = { ui: { resourceUri: uri } };
-  const panelMeta = (): Record<string, PanelMeta> => ({ [PANEL_META_KEY]: { apiBase: publicUrl } });
+  // A fresh token per tool call, in _meta only: the model never sees it (spike 2.5).
+  const panelMeta = async (): Promise<Record<string, PanelMeta>> => {
+    const { token, expiresAt } = await mintToken();
+    return { [PANEL_META_KEY]: { apiBase: publicUrl, token, tokenExpiresAt: expiresAt } };
+  };
 
   registerAppTool(
     server,
@@ -102,7 +111,7 @@ export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
     },
     async () => ({
       content: [{ type: 'text', text: productsAsText() }],
-      _meta: panelMeta(),
+      _meta: await panelMeta(),
     }),
   );
 
@@ -119,7 +128,7 @@ export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
     },
     async () => ({
       content: [{ type: 'text', text: TOOL_RESULT_TEXT.signup }],
-      _meta: panelMeta(),
+      _meta: await panelMeta(),
     }),
   );
 
@@ -137,7 +146,7 @@ export function createMcpServer({ publicUrl }: McpServerOptions): McpServer {
     },
     async () => ({
       content: [{ type: 'text', text: TOOL_RESULT_TEXT.balance }],
-      _meta: panelMeta(),
+      _meta: await panelMeta(),
     }),
   );
 

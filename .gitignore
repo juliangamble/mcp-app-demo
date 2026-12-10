@@ -17,6 +17,9 @@ out/
 # Local data and secrets
 *.sqlite
 *.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+data/
 *.db
 .env
 .env.*

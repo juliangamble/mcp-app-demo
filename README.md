@@ -72,7 +72,7 @@ Run from the repository root.
 | Command | What it does |
 |---|---|
 | `pnpm build` | Type-checks and compiles every package (`tsc -b`) into `packages/*/dist`. |
-| `pnpm start` | Runs the built server with `.env`, on `http://127.0.0.1:$PORT`. Run `pnpm build` first. |
+| `pnpm start` | Runs the built server with `.env`, on `http://127.0.0.1:$PORT`. Run `pnpm build` first. Data goes in `data/cdfg-demo.sqlite` (git-ignored; set `DATABASE_PATH` to change it, or `:memory:` for a throwaway run). |
 | `pnpm dev` | Rebuilds on change and restarts the server. |
 | `pnpm test` | Runs the unit tests (vitest). Cross-package imports use the built output, so run `pnpm build` first. |
 | `pnpm lint` | ESLint plus a Prettier check. |

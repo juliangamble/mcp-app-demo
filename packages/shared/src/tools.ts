@@ -27,10 +27,25 @@ export const SIGNUP_COMPLETED_CONTEXT = 'Sign-up completed successfully.';
 
 /**
  * Data for the panel only, sent in a tool result's `_meta` (the spike confirmed the model
- * doesn't see `_meta`). The API token joins this in step 7.
+ * doesn't see `_meta`).
  */
 export interface PanelMeta {
   apiBase: string;
+  /** Bearer token for the CD Financial API, minted for this tool call (TASKS 7.4). */
+  token: string;
+  /** When the token stops working, in milliseconds since the epoch. */
+  tokenExpiresAt: number;
+}
+
+/** Reads PanelMeta from a tool result's `_meta`, or undefined if it's missing or malformed. */
+export function readPanelMeta(meta: unknown): PanelMeta | undefined {
+  if (typeof meta !== 'object' || meta === null) return undefined;
+  const value = (meta as Record<string, unknown>)[PANEL_META_KEY];
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { apiBase, token, tokenExpiresAt } = value as Record<string, unknown>;
+  if (typeof apiBase !== 'string' || typeof token !== 'string') return undefined;
+  if (typeof tokenExpiresAt !== 'number' || !Number.isFinite(tokenExpiresAt)) return undefined;
+  return { apiBase, token, tokenExpiresAt };
 }
 
 export const PANEL_META_KEY = 'cdfg';

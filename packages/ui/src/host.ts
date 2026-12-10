@@ -10,6 +10,7 @@ import {
   API_BASE_PLACEHOLDER,
   BUILD_META_NAME,
   BUILD_PLACEHOLDER,
+  readPanelMeta,
   viewForTool,
   type PanelEvent,
   type View,
@@ -30,6 +31,8 @@ export interface PanelState {
   stage: string;
   /** Shown instead of the panel when connecting to the host fails. */
   error: string | undefined;
+  /** True once the tool result's API token has arrived (TASKS 7.4). */
+  apiReady: boolean;
 }
 
 type Listener = (state: PanelState) => void;
@@ -39,7 +42,14 @@ let state: PanelState = {
   initialView: 'products',
   stage: 'Starting',
   error: undefined,
+  apiReady: false,
 };
+
+/**
+ * The API token from the tool result's `_meta`. Kept outside PanelState so it never ends up in
+ * rendered output or diagnostics; memory only, like everything else here.
+ */
+let apiToken: { value: string; expiresAt: number } | undefined;
 const listeners = new Set<Listener>();
 
 function update(patch: Partial<PanelState>) {
@@ -125,7 +135,16 @@ export async function connectToHost(): Promise<void> {
 
   app.onhostcontextchanged = (context) => applyHostContext(context);
   app.ontoolinput = () => report('tool-input');
-  app.ontoolresult = () => report('tool-result');
+  app.ontoolresult = (result) => {
+    const meta = readPanelMeta(result._meta);
+    if (meta) {
+      apiToken = { value: meta.token, expiresAt: meta.tokenExpiresAt };
+      update({ apiReady: true });
+      // Proves the token works end to end; the server log shows GET /api/session 200 (or 401).
+      void apiFetch('/session');
+    }
+    report('tool-result', meta ? 'token' : 'no-token');
+  };
   app.ontoolcancelled = () => report('tool-cancelled');
   app.onerror = (err) => report('error', `protocol: ${errorText(err)}`);
 
@@ -159,6 +178,42 @@ async function checkApi() {
     if (!res.ok) report('error', `health: HTTP ${res.status}`);
   } catch (err) {
     report('error', `health: ${errorText(err)}`);
+  }
+}
+
+/** The API's answer: the HTTP status and the parsed JSON body (undefined if there wasn't one). */
+export interface ApiResult<T> {
+  ok: boolean;
+  status: number;
+  body: T | undefined;
+}
+
+/**
+ * Calls the CD Financial API directly (not through Claude) with the panel's Bearer token.
+ * Status 0 means the request never got an answer (offline, CORS or no token yet); 401 means
+ * the token is missing or expired, and the user should ask Claude to open the panel again.
+ */
+export async function apiFetch<T>(
+  path: string,
+  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+): Promise<ApiResult<T>> {
+  if (!API_BASE || !apiToken) return { ok: false, status: 0, body: undefined };
+  if (Date.now() >= apiToken.expiresAt) return { ok: false, status: 401, body: undefined };
+  try {
+    const res = await fetch(`${API_BASE}/api${path}`, {
+      method: init.method ?? 'GET',
+      headers: {
+        Authorization: `Bearer ${apiToken.value}`,
+        ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: init.body === undefined ? null : JSON.stringify(init.body),
+    });
+    const body = (await res.json().catch(() => undefined)) as T | undefined;
+    if (res.status === 401) report('error', `api ${path}: HTTP 401`);
+    return { ok: res.ok, status: res.status, body };
+  } catch (err) {
+    report('error', `api ${path}: ${errorText(err)}`);
+    return { ok: false, status: 0, body: undefined };
   }
 }
 

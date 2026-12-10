@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Config } from '@cdfg/shared';
 import { createApp, redactPath, type AppLogEntry, type PanelEventEntry } from './app.js';
+import { TOOL_TOKEN_TTL_MS, createTokenService } from './auth.js';
+import { MemoryStore } from './store/memory.js';
 import { timingSafeEqualString } from './security.js';
 
 const SECRET = 's'.repeat(48);
@@ -17,13 +19,17 @@ function setup() {
   const mcpHandler = vi.fn(async () => new Response('mcp-ok'));
   const logs: AppLogEntry[] = [];
   const events: PanelEventEntry[] = [];
+  const clock = { now: Date.UTC(2026, 11, 10, 9) };
+  const store = new MemoryStore();
+  const tokens = createTokenService(store, () => clock.now);
   const app = createApp({
     config,
     mcpHandler,
+    tokens,
     log: (e) => logs.push(e),
     onPanelEvent: (e) => events.push(e),
   });
-  return { app, mcpHandler, logs, events };
+  return { app, mcpHandler, logs, events, tokens, clock };
 }
 
 describe('createApp', () => {
@@ -88,7 +94,7 @@ describe('createApp', () => {
       throw new Error('database password is hunter2');
     });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const app = createApp({ config, mcpHandler });
+    const app = createApp({ config, mcpHandler, tokens: createTokenService(new MemoryStore()) });
     const res = await app.request(`/mcp/${SECRET}`, { method: 'POST' });
     expect(res.status).toBe(500);
     expect(await res.text()).toBe('Internal error');
@@ -140,6 +146,77 @@ describe('/api', () => {
     const { app, logs } = setup();
     await app.request('/api/health');
     expect(logs[0]?.origin).toBeNull();
+  });
+});
+
+describe('API tokens (GET /api/session)', () => {
+  const PANEL = 'https://abc.claudemcpcontent.com';
+  const get = (app: ReturnType<typeof setup>['app'], headers: Record<string, string>) =>
+    app.request('/api/session', { headers: { Origin: PANEL, ...headers } });
+
+  it('accepts a live tool token, with CORS headers', async () => {
+    const { app, tokens, clock } = setup();
+    const { token, expiresAt } = await tokens.mintToolToken();
+    expect(expiresAt).toBe(clock.now + TOOL_TOKEN_TTL_MS);
+    const res = await get(app, { Authorization: `Bearer ${token}` });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ kind: 'tool', expiresAt });
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PANEL);
+  });
+
+  it('accepts a session token', async () => {
+    const { app, tokens } = setup();
+    const { token } = await tokens.mintSessionToken('CD-10001');
+    const res = await get(app, { Authorization: `Bearer ${token}` });
+    expect(((await res.json()) as { kind: string }).kind).toBe('session');
+  });
+
+  it.each([
+    ['no header', {}],
+    ['empty bearer', { Authorization: 'Bearer ' }],
+    ['wrong scheme', { Authorization: `Basic ${'a'.repeat(43)}` }],
+    ['malformed token', { Authorization: 'Bearer not-a-token' }],
+    ['unknown token', { Authorization: `Bearer ${'a'.repeat(43)}` }],
+  ])('rejects %s with 401, readable by the panel', async (_name, headers) => {
+    const { app } = setup();
+    const res = await get(app, headers);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'unauthorized' });
+    expect(res.headers.get('WWW-Authenticate')).toBe('Bearer');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PANEL);
+  });
+
+  it('rejects a token from its expiry time', async () => {
+    const { app, tokens, clock } = setup();
+    const { token } = await tokens.mintToolToken();
+    clock.now += TOOL_TOKEN_TTL_MS - 1;
+    expect((await get(app, { Authorization: `Bearer ${token}` })).status).toBe(200);
+    clock.now += 1;
+    expect((await get(app, { Authorization: `Bearer ${token}` })).status).toBe(401);
+  });
+
+  it('rejects a revoked token', async () => {
+    const { app, tokens } = setup();
+    const { token } = await tokens.mintSessionToken('CD-10001');
+    await tokens.revoke(token);
+    expect((await get(app, { Authorization: `Bearer ${token}` })).status).toBe(401);
+  });
+
+  it('rejects a valid token from another origin', async () => {
+    const { app, tokens } = setup();
+    const { token } = await tokens.mintToolToken();
+    const res = await app.request('/api/session', {
+      headers: { Origin: 'https://evil.example', Authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(403);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  });
+
+  it('never logs the token', async () => {
+    const { app, tokens, logs } = setup();
+    const { token } = await tokens.mintToolToken();
+    await get(app, { Authorization: `Bearer ${token}` });
+    expect(JSON.stringify(logs)).not.toContain(token);
   });
 });
 

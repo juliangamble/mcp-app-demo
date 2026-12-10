@@ -153,7 +153,9 @@ Australian law treats a recommendation, or an opinion that could influence a dec
 | `start_cd_signup` | model + app | none | `"Sign-up form shown."` | Sign-up |
 | `check_cd_balance` | model + app | none | `"Balance panel shown."` | Sign-in → Balance |
 
-All three use the same UI resource, `ui://cdfg/app-<build>` (the build ID changes with every panel build, so Claude never serves a cached old panel). The panel picks the view from the tool name. Every result's `_meta` carries data for the panel only: the API base now, and an API session token from step 7.
+All three use the same UI resource, `ui://cdfg/app-<build>` (the build ID changes with every panel build, so Claude never serves a cached old panel). The panel picks the view from the tool name. Every result's `_meta` carries data for the panel only: the API base and a fresh API token.
+
+**API tokens.** Each tool call mints a random 256-bit `tool` token (10 minutes), returned in `_meta.cdfg.token`, which the model never sees. The panel sends it as `Authorization: Bearer …` straight to `/api`. Finishing sign-up or signing in returns a `session` token (30 minutes) bound to the account. Only SHA-256 hashes of tokens are stored, tokens are never logged, and every `/api` route except `/health` and `/panel-event` requires one. Missing, unknown and expired tokens all get the same `401`; other origins get `403` before any token check.
 
 The server writes the API base URL and the build ID into the panel HTML when serving it. While loading, the panel reports fixed lifecycle events (no user data) to `POST /api/panel-event` for diagnostics; whether to keep this for the demo is TASKS 10.0.
 
