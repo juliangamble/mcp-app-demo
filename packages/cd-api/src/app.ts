@@ -10,6 +10,7 @@ import {
 import { requireToken, type AuthVariables, type TokenService } from './auth.js';
 import { registerSignupRoutes } from './routes/signup.js';
 import { timingSafeEqualString } from './security.js';
+import type { FieldCipher } from './services/crypto.js';
 import type { Store } from './store/types.js';
 
 /**
@@ -52,6 +53,8 @@ export interface AppDeps {
   /** Verifies API tokens; the same service mints the tool tokens the MCP server hands out. */
   tokens: TokenService;
   store: Store;
+  /** Encrypts licence and card numbers (built from ENCRYPTION_KEY). */
+  cipher: FieldCipher;
   /** Clock, in milliseconds since the epoch (tests pass a fixed one). */
   now?: () => number;
   log?: (entry: AppLogEntry) => void;
@@ -91,6 +94,7 @@ export function createApp({
   mcpHandler,
   tokens,
   store,
+  cipher,
   now = Date.now,
   log,
   onPanelEvent,
@@ -153,7 +157,7 @@ export function createApp({
     const { kind, expiresAt } = c.get('auth');
     return c.json({ kind, expiresAt });
   });
-  registerSignupRoutes(api, { store, tokens, now });
+  registerSignupRoutes(api, { store, tokens, cipher, now });
   app.route('/api', api);
 
   const admin = new Hono();

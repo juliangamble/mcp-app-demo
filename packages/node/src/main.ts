@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { serve } from '@hono/node-server';
-import { createApp, createTokenService } from '@cdfg/cd-api';
+import { createApp, createFieldCipher, createTokenService } from '@cdfg/cd-api';
 import { createMcpHandler } from '@cdfg/mcp-server';
 import { ConfigError, loadConfig } from '@cdfg/shared';
 import { SqliteStore } from './sqlite-store.js';
@@ -27,6 +27,7 @@ const databasePath = process.env.DATABASE_PATH || 'data/cdfg-demo.sqlite';
 if (databasePath !== ':memory:') mkdirSync(dirname(databasePath), { recursive: true, mode: 0o700 });
 const store = SqliteStore.open(databasePath);
 const tokens = createTokenService(store);
+const cipher = await createFieldCipher(config.ENCRYPTION_KEY);
 
 // Expired tokens and codes are useless; clear them out every 10 minutes.
 const purge = setInterval(() => void store.purgeExpired(Date.now()), 10 * 60 * 1000);
@@ -40,6 +41,7 @@ const app = createApp({
   }),
   tokens,
   store,
+  cipher,
   log: (entry) => console.log(JSON.stringify({ at: new Date().toISOString(), ...entry })),
   onPanelEvent: ({ event, build, tool, t, detail }) =>
     console.log(

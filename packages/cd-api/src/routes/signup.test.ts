@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Config } from '@cdfg/shared';
+import { IDENTITY_CONSENT_VERSION, type Config } from '@cdfg/shared';
 import { createApp, type AppLogEntry } from '../app.js';
 import { SIGNUP_TOKEN_TTL_MS, createTokenService } from '../auth.js';
 import { verifyPassword } from '../services/crypto.js';
+import { createFieldCipher } from '../services/crypto.js';
 import { MemoryStore } from '../store/memory.js';
 import type { NewAccount } from '../store/types.js';
 import {
   OTP_TTL_MS,
   createAccountWithUniqueId,
+  type IdentityResponse,
   type OtpVerifyResponse,
   type SignupStartResponse,
 } from './signup.js';
@@ -30,6 +32,8 @@ const details = {
   mobile: '0412 345 678',
 };
 
+const cipher = await createFieldCipher(config.ENCRYPTION_KEY);
+
 async function setup() {
   const store = new MemoryStore();
   const clock = { now: T0 };
@@ -40,6 +44,7 @@ async function setup() {
     mcpHandler: vi.fn(),
     tokens,
     store,
+    cipher,
     now: () => clock.now,
     log: (e) => logs.push(e),
   });
@@ -303,6 +308,119 @@ describe('POST /api/otp/verify', () => {
     const json = (await res.json()) as { error: string; fields: Record<string, string> };
     expect(json.error).toBe('invalid');
     if (fields) expect(json.fields).toEqual(fields);
+  });
+});
+
+describe('POST /api/identity', () => {
+  const identity = {
+    licenceState: 'VIC',
+    licenceNumber: '012 345 678',
+    cardNumber: 'p1234567',
+    consent: true,
+  };
+
+  /** Runs steps 1 and 2 (skipping the code). */
+  async function atIdentity(ctx: Awaited<ReturnType<typeof setup>>) {
+    const begun = await ctx.started();
+    await ctx.post('/otp/verify', begun.signupToken, { skip: true });
+    return begun;
+  }
+
+  it('encrypts the numbers, records consent, passes the check and moves on to deposit', async () => {
+    const ctx = await setup();
+    const { accountId, signupToken } = await atIdentity(ctx);
+    const res = await ctx.post('/identity', signupToken, identity);
+    expect(res.status).toBe(200);
+    expect((await res.json()) as IdentityResponse).toEqual({
+      step: 'deposit',
+      identityStatus: 'verified',
+      licenceLast3: '678',
+    });
+
+    const account = (await ctx.store.getAccount(accountId))!;
+    expect(account).toMatchObject({
+      licenceState: 'VIC',
+      licenceLast3: '678',
+      identityStatus: 'verified',
+      signupStep: 'deposit',
+    });
+    expect(await cipher.decrypt(account.licenceNumberEnc!, accountId, 'licence_number')).toBe(
+      '012345678',
+    );
+    expect(await cipher.decrypt(account.licenceCardEnc!, accountId, 'licence_card')).toBe(
+      'P1234567',
+    );
+    const stored = JSON.stringify(account);
+    expect(stored).not.toContain('012345678');
+    expect(stored).not.toContain('P1234567');
+
+    expect(await ctx.store.listConsents(accountId)).toEqual([
+      { accountId, kind: 'identity_check', version: IDENTITY_CONSENT_VERSION, acceptedAt: T0 },
+    ]);
+  });
+
+  it('needs consent, and stores nothing without it', async () => {
+    const ctx = await setup();
+    const { accountId, signupToken } = await atIdentity(ctx);
+    const res = await ctx.post('/identity', signupToken, { ...identity, consent: false });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'invalid',
+      fields: { consent: 'Tick the box to consent to the identity check' },
+    });
+    expect(await ctx.store.getAccount(accountId)).toMatchObject({
+      licenceNumberEnc: null,
+      signupStep: 'identity',
+    });
+    expect(await ctx.store.listConsents(accountId)).toEqual([]);
+  });
+
+  it('returns field errors without echoing the numbers', async () => {
+    const ctx = await setup();
+    const { signupToken } = await atIdentity(ctx);
+    const res = await ctx.post('/identity', signupToken, {
+      licenceState: 'XX',
+      licenceNumber: 'AB#12',
+      cardNumber: '12',
+      consent: true,
+    });
+    const text = await res.text();
+    expect(res.status).toBe(400);
+    expect(Object.keys((JSON.parse(text) as { fields: object }).fields).sort()).toEqual([
+      'cardNumber',
+      'licenceNumber',
+      'licenceState',
+    ]);
+    expect(text).not.toContain('AB#12');
+  });
+
+  it('only runs at the identity step', async () => {
+    const ctx = await setup();
+    const { signupToken } = await ctx.started();
+    const early = await ctx.post('/identity', signupToken, identity);
+    expect(early.status).toBe(409);
+    expect(await early.json()).toEqual({ error: 'wrong_step', step: 'verify' });
+
+    await ctx.post('/otp/verify', signupToken, { skip: true });
+    expect((await ctx.post('/identity', signupToken, identity)).status).toBe(200);
+    const again = await ctx.post('/identity', signupToken, identity);
+    expect(await again.json()).toEqual({ error: 'wrong_step', step: 'deposit' });
+  });
+
+  it('needs a signup token', async () => {
+    const ctx = await setup();
+    const tool = await ctx.tokens.mintToolToken();
+    expect((await ctx.post('/identity', tool.token, identity)).status).toBe(403);
+  });
+
+  it('never logs the numbers', async () => {
+    const ctx = await setup();
+    const { signupToken } = await atIdentity(ctx);
+    await ctx.post('/identity', signupToken, identity);
+    const logged = JSON.stringify(ctx.logs);
+    for (const value of ['012', '345', '678', 'P1234567', 'p1234567']) {
+      expect(logged).not.toContain(value);
+    }
   });
 });
 

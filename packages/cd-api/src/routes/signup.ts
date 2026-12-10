@@ -1,8 +1,20 @@
 import type { Context, Hono } from 'hono';
-import { OTP_LENGTH, fieldErrors, otpVerifySchema, signupStartSchema } from '@cdfg/shared';
+import {
+  IDENTITY_CONSENT_VERSION,
+  OTP_LENGTH,
+  fieldErrors,
+  identitySchema,
+  otpVerifySchema,
+  signupStartSchema,
+} from '@cdfg/shared';
 import { requireToken, type AuthVariables, type TokenService } from '../auth.js';
 import { timingSafeEqualString } from '../security.js';
-import { hashPassword, randomAccountId, randomDigits } from '../services/crypto.js';
+import {
+  hashPassword,
+  randomAccountId,
+  randomDigits,
+  type FieldCipher,
+} from '../services/crypto.js';
 import type { AccountRecord, CreateAccountResult, NewAccount, Store } from '../store/types.js';
 
 /**
@@ -17,6 +29,7 @@ const ACCOUNT_ID_ATTEMPTS = 5;
 export interface SignupDeps {
   store: Store;
   tokens: TokenService;
+  cipher: FieldCipher;
   now: () => number;
 }
 
@@ -102,9 +115,15 @@ async function accountAtStep(
   return { ok: true, account };
 }
 
+export interface IdentityResponse extends StepResponse {
+  identityStatus: AccountRecord['identityStatus'];
+  /** Last three characters of the licence number, for "Licence ending 678". */
+  licenceLast3: string;
+}
+
 export function registerSignupRoutes(
   api: Hono<{ Variables: AuthVariables }>,
-  { store, tokens, now }: SignupDeps,
+  { store, tokens, cipher, now }: SignupDeps,
 ): void {
   /**
    * Step 1, details: validates, refuses a registered email (409, so the panel can offer sign-in),
@@ -192,6 +211,54 @@ export function registerSignupRoutes(
     await store.updateAccount(account.id, { phoneVerified, signupStep: 'identity' });
     await store.deleteOtp(account.id);
     const response: OtpVerifyResponse = { step: 'identity', phoneVerified };
+    return c.json(response);
+  });
+
+  /**
+   * Step 3, identity: licence state, licence number, card number and consent. The two numbers
+   * are encrypted (AES-GCM, bound to the account and field) before they reach the store; only
+   * the licence's last three characters are kept readable. The check is simulated and always
+   * passes (DESIGN §8.1); the panel shows a short spinner so the step is visible.
+   */
+  api.post('/identity', requireToken(tokens, ['signup']), async (c) => {
+    const body = await readJsonBody(c);
+    if (!body.ok) return body.response;
+    const parsed = identitySchema.safeParse(body.value);
+    if (!parsed.success) {
+      return c.json({ error: 'invalid', fields: fieldErrors(parsed.error) }, 400);
+    }
+
+    const found = await accountAtStep(c, store, 'identity');
+    if (!found.ok) return found.response;
+    const { account } = found;
+    const { licenceState, licenceNumber, cardNumber } = parsed.data;
+
+    const [licenceNumberEnc, licenceCardEnc] = await Promise.all([
+      cipher.encrypt(licenceNumber, account.id, 'licence_number'),
+      cipher.encrypt(cardNumber, account.id, 'licence_card'),
+    ]);
+    const licenceLast3 = licenceNumber.slice(-3);
+
+    await store.addConsent({
+      accountId: account.id,
+      kind: 'identity_check',
+      version: IDENTITY_CONSENT_VERSION,
+      acceptedAt: now(),
+    });
+    await store.updateAccount(account.id, {
+      licenceState,
+      licenceNumberEnc,
+      licenceLast3,
+      licenceCardEnc,
+      identityStatus: 'verified',
+      signupStep: 'deposit',
+    });
+
+    const response: IdentityResponse = {
+      step: 'deposit',
+      identityStatus: 'verified',
+      licenceLast3,
+    };
     return c.json(response);
   });
 }

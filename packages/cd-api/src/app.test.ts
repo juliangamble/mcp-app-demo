@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Config } from '@cdfg/shared';
 import { createApp, redactPath, type AppLogEntry, type PanelEventEntry } from './app.js';
 import { TOOL_TOKEN_TTL_MS, createTokenService } from './auth.js';
+import { createFieldCipher } from './services/crypto.js';
 import { MemoryStore } from './store/memory.js';
 import { timingSafeEqualString } from './security.js';
 
@@ -15,6 +16,8 @@ const config: Config = {
   PORT: 3000,
 };
 
+const cipher = await createFieldCipher(btoa('k'.repeat(32)));
+
 function setup() {
   const mcpHandler = vi.fn(async () => new Response('mcp-ok'));
   const logs: AppLogEntry[] = [];
@@ -27,6 +30,7 @@ function setup() {
     mcpHandler,
     tokens,
     store,
+    cipher,
     now: () => clock.now,
     log: (e) => logs.push(e),
     onPanelEvent: (e) => events.push(e),
@@ -97,7 +101,13 @@ describe('createApp', () => {
     });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const store = new MemoryStore();
-    const app = createApp({ config, mcpHandler, store, tokens: createTokenService(store) });
+    const app = createApp({
+      config,
+      mcpHandler,
+      store,
+      cipher,
+      tokens: createTokenService(store),
+    });
     const res = await app.request(`/mcp/${SECRET}`, { method: 'POST' });
     expect(res.status).toBe(500);
     expect(await res.text()).toBe('Internal error');
