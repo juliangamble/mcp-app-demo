@@ -126,6 +126,7 @@ Two logically separate services. Locally they run in one Node process behind one
 | Does Claude stay neutral on products? | In testing, yes: it listed the facts side by side with a general-information note. |
 | Does Claude cache the panel HTML? | Yes, by resource URI. So the URI carries a build ID: `ui://cdfg/app-<build>`, a hash of the panel HTML and `PUBLIC_URL`. The panel shows the same ID in its footer. |
 | Two panels in one chat? | Work, each in its own iframe (tested 2026-12-09). |
+| Full sign-up in the panel? | Works (2026-12-10): details, code, identity and PayID deposit went straight to the API; afterwards Claude knew only "Sign-up completed successfully." It showed a "Check the app on screen" step before replying; what that step can read is still to be checked (§5.2). |
 
 ## 6. Products without giving advice
 
