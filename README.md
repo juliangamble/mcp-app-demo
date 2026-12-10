@@ -27,14 +27,41 @@ Personal details never pass through Claude. When the customer asks for their bal
        alt="Claude web: the user asks 'What's my CD balance?'; the CD Financial Group panel opens on 'Your CD Cash Account' with the reminder 'Please enter your details only in this form, not in the chat', a placeholder for sign-in, a 'Back to products' button and a build ID in the footer. Claude replies that it can't see the balance, which only shows inside the panel, and that sign-in details should be entered in the panel, not the chat.">
 </p>
 
+### Opening an account in the chat
+
+Asking Claude to open an account brings up the sign-up form in the same panel. The customer goes through four steps without leaving the conversation, and every detail goes from the panel straight to CD Financial Group. Claude is told only one fixed sentence at the end: "Sign-up completed successfully."
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/signup-verify.png"
+      alt="Step 2, Verify mobile: a step indicator with 'Your details' ticked, a highlighted 'Demo code: 664084 (no real SMS is sent)' box, the code filled in automatically, and Verify and 'Skip for now' buttons."></td>
+    <td width="50%"><img src="docs/images/signup-identity.png"
+      alt="Step 3, Identity: licence state 'New South Wales', made-up licence and licence card numbers, a ticked consent box 'I consent to CD Financial Group checking my identity', and a 'Check my identity' button."></td>
+  </tr>
+  <tr>
+    <td><b>Verify mobile.</b> No real SMS: the demo code is shown and filled in after two seconds, and Skip is always there.</td>
+    <td><b>Identity.</b> Licence and card numbers are encrypted before they're stored; a short check then shows "✓ Verified".</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/signup-payid.png"
+      alt="Step 4, Deposit: a card labelled 'Demo, do not send money' showing PayID deposits@cdfinancial.example, reference CD-82697 (the account number) and amount $5,000.00, with 'I've sent it' and 'Change amount' buttons."></td>
+    <td><img src="docs/images/signup-done.png"
+      alt="Done: all four steps ticked and a card 'Your CD Cash Account is open' with account number CD-82697, balance $5,000.00, a note that no real money moved, and that Claude is told only that sign-up was completed, not the customer's details."></td>
+  </tr>
+  <tr>
+    <td><b>PayID deposit.</b> The customer pays from their own bank with the account number as the reference; no card details anywhere.</td>
+    <td><b>Done.</b> The account is open with its balance, and Claude learns only that sign-up worked.</td>
+  </tr>
+</table>
+
 ### Progress
 
 | Milestone | Status |
 |---|---|
 | Claude connects to CD Financial Group's server and answers from its product facts ([text answer](docs/images/claude-products-answer.png)) | ✅ Done |
-| Branded in-chat panel: products, sign-up and balance views, following Claude's theme | ✅ Done (sign-up and balance are placeholders) |
-| Sign-up: details, mobile verification, ID check, PayID deposit, all sent straight to CD Financial Group | Next |
-| Sign-in and balance, duplicate-email handling | Planned |
+| Branded in-chat panel: products, sign-up and balance views, following Claude's theme | ✅ Done (balance is a placeholder) |
+| Sign-up: details, mobile verification, ID check, PayID deposit, all sent straight to CD Financial Group | ✅ Done |
+| Sign-in and balance, duplicate-email handling | Next |
 | Admin page with demo reset, privacy and lock-down checks | Planned |
 
 ## Prerequisites
