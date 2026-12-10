@@ -11,6 +11,7 @@ import {
   BUILD_META_NAME,
   BUILD_PLACEHOLDER,
   readPanelMeta,
+  signupCompletedContext,
   viewForTool,
   type PanelEvent,
   type View,
@@ -219,6 +220,21 @@ export async function apiFetch<T>(
   } catch (err) {
     report('error', `api ${path}: ${errorText(err)}`);
     return { ok: false, status: 0, body: undefined };
+  }
+}
+
+/**
+ * Tells Claude that sign-up finished (TASKS 7.10), with the fixed sentence only. The host passes
+ * it to the model with the user's next message. Returns false if the host refused it.
+ */
+export async function reportSignupCompleted(): Promise<boolean> {
+  try {
+    await app.updateModelContext(signupCompletedContext());
+    report('model-context', 'signup-completed');
+    return true;
+  } catch (err) {
+    report('error', `updateModelContext: ${errorText(err)}`);
+    return false;
   }
 }
 

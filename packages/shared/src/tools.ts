@@ -26,6 +26,15 @@ export const TOOL_RESULT_TEXT = {
 export const SIGNUP_COMPLETED_CONTEXT = 'Sign-up completed successfully.';
 
 /**
+ * The exact `updateModelContext` parameters the panel sends when sign-up completes: this fixed
+ * sentence and nothing else (no account number, name, amount or structured content), so the
+ * model learns that sign-up worked and nothing about the customer (DESIGN §5.2).
+ */
+export function signupCompletedContext(): { content: [{ type: 'text'; text: string }] } {
+  return { content: [{ type: 'text', text: SIGNUP_COMPLETED_CONTEXT }] };
+}
+
+/**
  * Data for the panel only, sent in a tool result's `_meta` (the spike confirmed the model
  * doesn't see `_meta`).
  */
@@ -84,6 +93,7 @@ export const PANEL_EVENTS = [
   'tool-input',
   'tool-result',
   'tool-cancelled',
+  'model-context',
   'still-waiting',
   'error',
 ] as const;

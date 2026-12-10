@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PANEL_META_KEY, TOOL_NAMES, readPanelMeta, viewForTool } from './tools.js';
+import {
+  PANEL_META_KEY,
+  TOOL_NAMES,
+  readPanelMeta,
+  signupCompletedContext,
+  viewForTool,
+} from './tools.js';
 
 describe('viewForTool', () => {
   it('maps each tool to its view', () => {
@@ -31,5 +37,13 @@ describe('readPanelMeta', () => {
     ['NaN expiry', { [PANEL_META_KEY]: { ...meta, tokenExpiresAt: NaN } }],
   ])('returns undefined when %s', (_name, input) => {
     expect(readPanelMeta(input)).toBeUndefined();
+  });
+});
+
+describe('signupCompletedContext (TASKS 7.10)', () => {
+  it('is exactly the fixed sentence, as text, and nothing else', () => {
+    expect(signupCompletedContext()).toStrictEqual({
+      content: [{ type: 'text', text: 'Sign-up completed successfully.' }],
+    });
   });
 });

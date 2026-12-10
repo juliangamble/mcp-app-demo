@@ -135,6 +135,13 @@ describe('panel HTML', () => {
     expect(html).not.toMatch(/cc-(?:number|name|exp|csc|type|given|family|additional)/i);
   });
 
+  it('sends Claude only the fixed sign-up sentence (TASKS 7.10)', async () => {
+    const { default: html } = await import('@cdfg/ui');
+    expect(html).toContain('Sign-up completed successfully.');
+    // ext-apps' own method definition plus the panel's single call: no other model context.
+    expect(html.match(/updateModelContext\(/g)?.length ?? 0).toBeLessThanOrEqual(2);
+  });
+
   it('stays within the size budget', async () => {
     const { default: html } = await import('@cdfg/ui');
     expect(new TextEncoder().encode(html).length).toBeLessThan(300 * 1024);

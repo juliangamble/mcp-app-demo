@@ -20,7 +20,7 @@ import {
 } from '@cdfg/shared/signup.js';
 import { z } from 'zod';
 import { TextField, atLeast, invalidProps, useForm, wait } from '../form.js';
-import { apiFetch, type ApiResult } from '../host.js';
+import { apiFetch, reportSignupCompleted, type ApiResult } from '../host.js';
 import { DetailsReminder } from './reminder.js';
 
 /**
@@ -495,6 +495,10 @@ function DoneStep({ result }: { result: DepositConfirmResponse }) {
       <p class="muted">
         Your PayID deposit has been received. This is a demo: no real money moved.
       </p>
+      <p class="muted">
+        You can carry on in the chat. Claude is told only that sign-up was completed, not your
+        details.
+      </p>
     </div>
   );
 }
@@ -566,6 +570,8 @@ export function SignupView({ onBack }: { onBack: () => void }) {
           onDone={(r) => {
             setResult(r);
             go('done');
+            // Tell Claude it worked, in one fixed sentence; nothing about the customer.
+            void reportSignupCompleted();
           }}
         />
       )}
