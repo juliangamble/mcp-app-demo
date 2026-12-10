@@ -15,6 +15,9 @@ export const DEPOSIT_MIN_CENTS = 100; // $1
 export const DEPOSIT_MAX_CENTS = 100_000_000; // $1,000,000
 export const OTP_LENGTH = 6;
 
+/** Demo PayID shown for the deposit (DESIGN §8.3). Non-resolvable: `.example` is reserved. */
+export const DEMO_PAYID = 'deposits@cdfinancial.example';
+
 /** Version of the identity-check consent wording, stored with each consent (DESIGN §12). */
 export const IDENTITY_CONSENT_VERSION = '2026-12-10';
 export const IDENTITY_CONSENT_TEXT = 'I consent to CD Financial Group checking my identity.';

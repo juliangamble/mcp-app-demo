@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDENTITY_CONSENT_VERSION, type Config } from '@cdfg/shared';
 import { createApp, type AppLogEntry } from '../app.js';
-import { SIGNUP_TOKEN_TTL_MS, createTokenService } from '../auth.js';
+import { SESSION_TOKEN_TTL_MS, SIGNUP_TOKEN_TTL_MS, createTokenService } from '../auth.js';
 import { verifyPassword } from '../services/crypto.js';
 import { createFieldCipher } from '../services/crypto.js';
 import { MemoryStore } from '../store/memory.js';
@@ -9,6 +9,7 @@ import type { NewAccount } from '../store/types.js';
 import {
   OTP_TTL_MS,
   createAccountWithUniqueId,
+  type DepositConfirmResponse,
   type IdentityResponse,
   type OtpVerifyResponse,
   type SignupStartResponse,
@@ -421,6 +422,100 @@ describe('POST /api/identity', () => {
     for (const value of ['012', '345', '678', 'P1234567', 'p1234567']) {
       expect(logged).not.toContain(value);
     }
+  });
+});
+
+describe('POST /api/deposit/payid/confirm', () => {
+  /** Runs steps 1–3. */
+  async function atDeposit(ctx: Awaited<ReturnType<typeof setup>>) {
+    const begun = await ctx.started();
+    await ctx.post('/otp/verify', begun.signupToken, { skip: true });
+    await ctx.post('/identity', begun.signupToken, {
+      licenceState: 'QLD',
+      licenceNumber: '1234567',
+      cardNumber: 'ABC1234',
+      consent: true,
+    });
+    return begun;
+  }
+
+  it('records a received PayID deposit, completes sign-up and swaps to a session token', async () => {
+    const ctx = await setup();
+    const { accountId, signupToken } = await atDeposit(ctx);
+    const res = await ctx.post('/deposit/payid/confirm', signupToken, { amount: '$1,250.50' });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as DepositConfirmResponse;
+    expect(body).toEqual({
+      step: 'complete',
+      accountId,
+      depositCents: 125_050,
+      balanceCents: 125_050,
+      sessionToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+      sessionTokenExpiresAt: T0 + SESSION_TOKEN_TTL_MS,
+    });
+
+    const [deposit] = await ctx.store.listDeposits(accountId);
+    expect(deposit).toEqual({
+      id: expect.stringMatching(/^dep_/),
+      accountId,
+      amountCents: 125_050,
+      method: 'payid',
+      reference: accountId,
+      status: 'received',
+      createdAt: T0,
+    });
+    expect((await ctx.store.getAccount(accountId))?.signupStep).toBe('complete');
+
+    expect(await ctx.tokens.verify(signupToken)).toBeNull();
+    expect(await ctx.tokens.verify(body.sessionToken)).toEqual({
+      kind: 'session',
+      accountId,
+      expiresAt: T0 + SESSION_TOKEN_TTL_MS,
+    });
+  });
+
+  it('cannot be repeated: the signup token stops working', async () => {
+    const ctx = await setup();
+    const { accountId, signupToken } = await atDeposit(ctx);
+    await ctx.post('/deposit/payid/confirm', signupToken, { amount: '100' });
+    const again = await ctx.post('/deposit/payid/confirm', signupToken, { amount: '100' });
+    expect(again.status).toBe(401);
+    expect(await ctx.store.balanceCents(accountId)).toBe(10_000);
+  });
+
+  it('refuses an amount out of range without storing anything', async () => {
+    const ctx = await setup();
+    const { accountId, signupToken } = await atDeposit(ctx);
+    for (const amount of ['0.50', '1000000.01', 'lots']) {
+      const res = await ctx.post('/deposit/payid/confirm', signupToken, { amount });
+      expect(res.status, amount).toBe(400);
+      expect(
+        ((await res.json()) as { fields: Record<string, string> }).fields.amount,
+      ).toBeDefined();
+    }
+    expect(await ctx.store.listDeposits(accountId)).toEqual([]);
+    expect((await ctx.store.getAccount(accountId))?.signupStep).toBe('deposit');
+  });
+
+  it('only runs at the deposit step', async () => {
+    const ctx = await setup();
+    const { accountId, signupToken } = await ctx.started();
+    const res = await ctx.post('/deposit/payid/confirm', signupToken, { amount: '100' });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'wrong_step', step: 'verify' });
+    expect(await ctx.store.listDeposits(accountId)).toEqual([]);
+  });
+
+  it('needs a signup token', async () => {
+    const ctx = await setup();
+    const tool = await ctx.tokens.mintToolToken();
+    const session = await ctx.tokens.mintSessionToken('CD-10001');
+    expect((await ctx.post('/deposit/payid/confirm', tool.token, { amount: '1' })).status).toBe(
+      403,
+    );
+    expect((await ctx.post('/deposit/payid/confirm', session.token, { amount: '1' })).status).toBe(
+      403,
+    );
   });
 });
 

@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono';
 import {
   IDENTITY_CONSENT_VERSION,
+  depositSchema,
   OTP_LENGTH,
   fieldErrors,
   identitySchema,
@@ -13,6 +14,7 @@ import {
   hashPassword,
   randomAccountId,
   randomDigits,
+  randomId,
   type FieldCipher,
 } from '../services/crypto.js';
 import type { AccountRecord, CreateAccountResult, NewAccount, Store } from '../store/types.js';
@@ -119,6 +121,16 @@ export interface IdentityResponse extends StepResponse {
   identityStatus: AccountRecord['identityStatus'];
   /** Last three characters of the licence number, for "Licence ending 678". */
   licenceLast3: string;
+}
+
+export interface DepositConfirmResponse extends StepResponse {
+  accountId: string;
+  /** The deposit just recorded, in cents. */
+  depositCents: number;
+  balanceCents: number;
+  /** Bearer token for the signed-in account; replaces the signup token, which stops working. */
+  sessionToken: string;
+  sessionTokenExpiresAt: number;
 }
 
 export function registerSignupRoutes(
@@ -258,6 +270,48 @@ export function registerSignupRoutes(
       step: 'deposit',
       identityStatus: 'verified',
       licenceLast3,
+    };
+    return c.json(response);
+  });
+
+  /**
+   * Step 4, deposit: the customer has "sent" the amount by PayID (DESIGN §8.3; simulated, so it
+   * is recorded as received straight away, with the account number as the reference). Sign-up
+   * completes, the signup token is revoked and a session token is returned with the balance.
+   */
+  api.post('/deposit/payid/confirm', requireToken(tokens, ['signup']), async (c) => {
+    const body = await readJsonBody(c);
+    if (!body.ok) return body.response;
+    const parsed = depositSchema.safeParse(body.value);
+    if (!parsed.success) {
+      return c.json({ error: 'invalid', fields: fieldErrors(parsed.error) }, 400);
+    }
+
+    const found = await accountAtStep(c, store, 'deposit');
+    if (!found.ok) return found.response;
+    const { account } = found;
+    const amountCents = parsed.data.amount;
+
+    await store.addDeposit({
+      id: randomId('dep'),
+      accountId: account.id,
+      amountCents,
+      method: 'payid',
+      reference: account.id,
+      status: 'received',
+      createdAt: now(),
+    });
+    await store.updateAccount(account.id, { signupStep: 'complete' });
+    await tokens.revoke(c.get('authToken'));
+    const session = await tokens.mintSessionToken(account.id);
+
+    const response: DepositConfirmResponse = {
+      step: 'complete',
+      accountId: account.id,
+      depositCents: amountCents,
+      balanceCents: await store.balanceCents(account.id),
+      sessionToken: session.token,
+      sessionTokenExpiresAt: session.expiresAt,
     };
     return c.json(response);
   });

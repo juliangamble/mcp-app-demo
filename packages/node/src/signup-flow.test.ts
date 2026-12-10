@@ -8,7 +8,7 @@ import type { Config } from '@cdfg/shared';
 import { SqliteStore } from './sqlite-store.js';
 
 /**
- * Sign-up against a real SQLite file (TASKS 7.7 "done when"): afterwards, neither the account
+ * The whole sign-up against a real SQLite file (TASKS 7.7 "done when"): afterwards, neither the account
  * row nor any byte of the database files contains the licence number, card number or password.
  */
 
@@ -71,13 +71,16 @@ describe('sign-up stored in SQLite', () => {
       cardNumber: CARD,
       consent: true,
     });
+    const done = await post('/deposit/payid/confirm', signupToken, { amount: '250' });
+    expect(done).toMatchObject({ step: 'complete', balanceCents: 25_000 });
+    expect(await store.balanceCents(String(begun.accountId))).toBe(25_000);
     store.close();
 
     const raw = new DatabaseSync(path);
     const row = raw.prepare('SELECT * FROM accounts').get() as Record<string, unknown>;
     raw.close();
     expect(row.licence_last3).toBe(LICENCE.slice(-3));
-    expect(row.signup_step).toBe('deposit');
+    expect(row.signup_step).toBe('complete');
     expect(String(row.licence_number_enc)).toMatch(/^v1\./);
     expect(String(row.licence_card_enc)).toMatch(/^v1\./);
 

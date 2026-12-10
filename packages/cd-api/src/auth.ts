@@ -72,6 +72,8 @@ export function createTokenService(store: Store, now: () => number = Date.now): 
 /** Variables set on the Hono context by `requireToken`. */
 export interface AuthVariables {
   auth: AuthContext;
+  /** The Bearer token itself, so a route can revoke it (e.g. at the end of sign-up). */
+  authToken: string;
 }
 
 /** A Bearer token is 43 base64url characters (256 bits); anything else is rejected unread. */
@@ -95,6 +97,7 @@ export function requireToken(
     }
     if (!kinds.includes(auth.kind)) return c.json({ error: 'forbidden' }, 403);
     c.set('auth', auth);
+    c.set('authToken', match?.[1] ?? '');
     await next();
   };
 }
