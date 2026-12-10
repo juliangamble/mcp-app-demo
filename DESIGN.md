@@ -169,7 +169,7 @@ The server writes the API base URL and the build ID into the panel HTML when ser
 | | Email | valid format, normalised. **Duplicate → offer sign in** | plain, unique |
 | | Password | ≥ 12 chars, strength meter | PBKDF2-SHA256 hash + salt (WebCrypto) |
 | | Mobile | Australian mobile: `04xx xxx xxx` or `+61 4xx xxx xxx` → stored as E.164 | plain |
-| Verify | SMS code | 6 digits. **Demo:** shown on screen, auto-filled after ~2 s, Skip allowed | `phone_verified` flag |
+| Verify | SMS code | 6 digits. **Demo:** shown on screen, auto-filled after ~2 s, Skip allowed | `phone_verified` flag (true only for a correct code; Skip leaves it false) |
 | Identity | Licence state/territory | NSW, VIC, QLD, WA, SA, TAS, ACT, NT | plain |
 | | Licence number | alphanumeric, 4–10 chars (lenient, since formats vary by state) | AES-GCM encrypted, last 3 kept for display |
 | | Card number | alphanumeric, 6–10 chars (lenient, since length varies by state) | AES-GCM encrypted |

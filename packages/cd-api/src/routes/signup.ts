@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono';
-import { OTP_LENGTH, fieldErrors, signupStartSchema } from '@cdfg/shared';
+import { OTP_LENGTH, fieldErrors, otpVerifySchema, signupStartSchema } from '@cdfg/shared';
 import { requireToken, type AuthVariables, type TokenService } from '../auth.js';
+import { timingSafeEqualString } from '../security.js';
 import { hashPassword, randomAccountId, randomDigits } from '../services/crypto.js';
 import type { AccountRecord, CreateAccountResult, NewAccount, Store } from '../store/types.js';
 
@@ -73,6 +74,34 @@ export interface SignupStartResponse {
   signupTokenExpiresAt: number;
 }
 
+export interface StepResponse {
+  step: AccountRecord['signupStep'];
+}
+
+export interface OtpVerifyResponse extends StepResponse {
+  /** False when the customer skipped the code (allowed in the demo). */
+  phoneVerified: boolean;
+}
+
+/**
+ * Loads the signup token's account and checks it is at the expected step. Returns the account,
+ * or a ready error: 404 `account_gone` (e.g. after a demo reset) or 409 `wrong_step` with the
+ * account's current step, so the panel can resume there.
+ */
+async function accountAtStep(
+  c: ApiContext,
+  store: Store,
+  expected: AccountRecord['signupStep'],
+): Promise<{ ok: true; account: AccountRecord } | { ok: false; response: Response }> {
+  const accountId = c.get('auth').accountId;
+  const account = accountId ? await store.getAccount(accountId) : null;
+  if (!account) return { ok: false, response: c.json({ error: 'account_gone' }, 404) };
+  if (account.signupStep !== expected) {
+    return { ok: false, response: c.json({ error: 'wrong_step', step: account.signupStep }, 409) };
+  }
+  return { ok: true, account };
+}
+
 export function registerSignupRoutes(
   api: Hono<{ Variables: AuthVariables }>,
   { store, tokens, now }: SignupDeps,
@@ -120,5 +149,49 @@ export function registerSignupRoutes(
       signupTokenExpiresAt: signup.expiresAt,
     };
     return c.json(response, 201);
+  });
+
+  /**
+   * Step 2, verify the mobile: the demo code, or `{ skip: true }` (DESIGN §8.1). A correct code
+   * sets phone_verified; skipping leaves it false. Either way sign-up moves on to identity.
+   * There's no attempt limit, since Skip is always allowed in the demo (rate limits: TASKS 10.3).
+   */
+  api.post('/otp/verify', requireToken(tokens, ['signup']), async (c) => {
+    const body = await readJsonBody(c);
+    if (!body.ok) return body.response;
+    const parsed = otpVerifySchema.safeParse(body.value);
+    if (!parsed.success) {
+      return c.json({ error: 'invalid', fields: fieldErrors(parsed.error) }, 400);
+    }
+
+    const found = await accountAtStep(c, store, 'verify');
+    if (!found.ok) return found.response;
+    const { account } = found;
+
+    let phoneVerified = false;
+    if ('code' in parsed.data) {
+      const otp = await store.getOtp(account.id, now());
+      if (!otp) {
+        return c.json(
+          { error: 'code_expired', fields: { code: 'That code has expired. Skip for now.' } },
+          400,
+        );
+      }
+      if (!timingSafeEqualString(parsed.data.code, otp.code)) {
+        return c.json(
+          {
+            error: 'wrong_code',
+            fields: { code: "That code doesn't match. Check and try again." },
+          },
+          400,
+        );
+      }
+      phoneVerified = true;
+    }
+
+    await store.updateAccount(account.id, { phoneVerified, signupStep: 'identity' });
+    await store.deleteOtp(account.id);
+    const response: OtpVerifyResponse = { step: 'identity', phoneVerified };
+    return c.json(response);
   });
 }

@@ -5,7 +5,12 @@ import { SIGNUP_TOKEN_TTL_MS, createTokenService } from '../auth.js';
 import { verifyPassword } from '../services/crypto.js';
 import { MemoryStore } from '../store/memory.js';
 import type { NewAccount } from '../store/types.js';
-import { OTP_TTL_MS, createAccountWithUniqueId, type SignupStartResponse } from './signup.js';
+import {
+  OTP_TTL_MS,
+  createAccountWithUniqueId,
+  type OtpVerifyResponse,
+  type SignupStartResponse,
+} from './signup.js';
 
 const PANEL = 'https://abc.claudemcpcontent.com';
 const config: Config = {
@@ -27,14 +32,15 @@ const details = {
 
 async function setup() {
   const store = new MemoryStore();
-  const tokens = createTokenService(store, () => T0);
+  const clock = { now: T0 };
+  const tokens = createTokenService(store, () => clock.now);
   const logs: AppLogEntry[] = [];
   const app = createApp({
     config,
     mcpHandler: vi.fn(),
     tokens,
     store,
-    now: () => T0,
+    now: () => clock.now,
     log: (e) => logs.push(e),
   });
   const { token } = await tokens.mintToolToken();
@@ -49,7 +55,20 @@ async function setup() {
       },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
-  return { app, store, tokens, logs, start };
+  const post = (path: string, token: string, body: unknown) =>
+    app.request(`/api${path}`, {
+      method: 'POST',
+      headers: {
+        Origin: PANEL,
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+    });
+  /** Runs step 1 and returns its response body. */
+  const started = async (overrides: Partial<typeof details> = {}) =>
+    (await (await start({ ...details, ...overrides })).json()) as SignupStartResponse;
+  return { app, store, tokens, logs, clock, start, post, started };
 }
 
 describe('POST /api/signup/start', () => {
@@ -170,6 +189,120 @@ describe('POST /api/signup/start', () => {
       expect(logged).not.toContain(value);
     }
     expect(logs.map((l) => [l.path, l.status])).toEqual([['/api/signup/start', 201]]);
+  });
+});
+
+describe('POST /api/otp/verify', () => {
+  it('accepts the right code: phone verified, on to identity, code used up', async () => {
+    const { store, post, started } = await setup();
+    const { accountId, demoOtp, signupToken } = await started();
+    const res = await post('/otp/verify', signupToken, { code: demoOtp });
+    expect(res.status).toBe(200);
+    expect((await res.json()) as OtpVerifyResponse).toEqual({
+      step: 'identity',
+      phoneVerified: true,
+    });
+    expect(await store.getAccount(accountId)).toMatchObject({
+      phoneVerified: true,
+      signupStep: 'identity',
+    });
+    expect(await store.getOtp(accountId, T0)).toBeNull();
+  });
+
+  it('accepts the code typed with a space', async () => {
+    const { post, started } = await setup();
+    const { demoOtp, signupToken } = await started();
+    const code = `${demoOtp.slice(0, 3)} ${demoOtp.slice(3)}`;
+    expect((await post('/otp/verify', signupToken, { code })).status).toBe(200);
+  });
+
+  it('lets the customer skip, leaving the phone unverified', async () => {
+    const { store, post, started } = await setup();
+    const { accountId, signupToken } = await started();
+    const res = await post('/otp/verify', signupToken, { skip: true });
+    expect(await res.json()).toEqual({ step: 'identity', phoneVerified: false });
+    expect(await store.getAccount(accountId)).toMatchObject({
+      phoneVerified: false,
+      signupStep: 'identity',
+    });
+    expect(await store.getOtp(accountId, T0)).toBeNull();
+  });
+
+  it('refuses a wrong code without moving on, and still takes the right one', async () => {
+    const { store, post, started } = await setup();
+    const { accountId, demoOtp, signupToken } = await started();
+    const wrong = demoOtp === '000000' ? '111111' : '000000';
+    const res = await post('/otp/verify', signupToken, { code: wrong });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'wrong_code',
+      fields: { code: "That code doesn't match. Check and try again." },
+    });
+    expect((await store.getAccount(accountId))?.signupStep).toBe('verify');
+    expect((await post('/otp/verify', signupToken, { code: demoOtp })).status).toBe(200);
+  });
+
+  it('refuses an expired code, but skipping still works', async () => {
+    const { clock, post, started } = await setup();
+    const { demoOtp, signupToken } = await started();
+    clock.now += OTP_TTL_MS;
+    const res = await post('/otp/verify', signupToken, { code: demoOtp });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe('code_expired');
+    expect((await post('/otp/verify', signupToken, { skip: true })).status).toBe(200);
+  });
+
+  it('reports the current step if the code step is already done', async () => {
+    const { post, started } = await setup();
+    const { demoOtp, signupToken } = await started();
+    await post('/otp/verify', signupToken, { code: demoOtp });
+    const again = await post('/otp/verify', signupToken, { code: demoOtp });
+    expect(again.status).toBe(409);
+    expect(await again.json()).toEqual({ error: 'wrong_step', step: 'identity' });
+  });
+
+  it("acts only on the token's own account", async () => {
+    const { store, post, started } = await setup();
+    const alex = await started();
+    const sam = await started({ email: 'sam@example.com' });
+    // Alex's token with Sam's code: checked against Alex's code, and Sam is untouched.
+    if (sam.demoOtp !== alex.demoOtp) {
+      expect((await post('/otp/verify', alex.signupToken, { code: sam.demoOtp })).status).toBe(400);
+    }
+    await post('/otp/verify', alex.signupToken, { skip: true, accountId: sam.accountId });
+    expect((await store.getAccount(alex.accountId))?.signupStep).toBe('identity');
+    expect((await store.getAccount(sam.accountId))?.signupStep).toBe('verify');
+  });
+
+  it('needs a signup token', async () => {
+    const { tokens, post } = await setup();
+    const tool = await tokens.mintToolToken();
+    const session = await tokens.mintSessionToken('CD-10001');
+    expect((await post('/otp/verify', tool.token, { skip: true })).status).toBe(403);
+    expect((await post('/otp/verify', session.token, { skip: true })).status).toBe(403);
+    expect((await post('/otp/verify', 'x'.repeat(43), { skip: true })).status).toBe(401);
+  });
+
+  it('reports an account that no longer exists', async () => {
+    const { tokens, post } = await setup();
+    const orphan = await tokens.mintSignupToken('CD-00000');
+    const res = await post('/otp/verify', orphan.token, { skip: true });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'account_gone' });
+  });
+
+  it.each([
+    ['a short code', { code: '123' }, { code: 'Enter the 6-digit code' }],
+    ['skip: false', { skip: false }, undefined],
+    ['nothing', {}, undefined],
+  ])('rejects %s', async (_name, body, fields) => {
+    const { post, started } = await setup();
+    const { signupToken } = await started();
+    const res = await post('/otp/verify', signupToken, body);
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { error: string; fields: Record<string, string> };
+    expect(json.error).toBe('invalid');
+    if (fields) expect(json.fields).toEqual(fields);
   });
 });
 
