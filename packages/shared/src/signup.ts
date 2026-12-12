@@ -119,6 +119,18 @@ export const depositSchema = z.object({
   amount: amountSchema,
 });
 
+/**
+ * Sign-in (TASKS 8.1). The password isn't held to the sign-up rules: a wrong one simply fails,
+ * with the same generic message as an unknown email.
+ */
+export const signinSchema = z.object({
+  email: emailSchema,
+  password: z
+    .string()
+    .min(1, 'Enter your password')
+    .max(PASSWORD_MAX_LENGTH, `Use ${PASSWORD_MAX_LENGTH} characters or fewer`),
+});
+
 export type SignupStartInput = z.input<typeof signupStartSchema>;
 export type SignupStart = z.output<typeof signupStartSchema>;
 export type OtpVerify = z.output<typeof otpVerifySchema>;
@@ -126,6 +138,8 @@ export type IdentityInput = z.input<typeof identitySchema>;
 export type Identity = z.output<typeof identitySchema>;
 export type DepositInput = z.input<typeof depositSchema>;
 export type Deposit = z.output<typeof depositSchema>;
+export type SigninInput = z.input<typeof signinSchema>;
+export type Signin = z.output<typeof signinSchema>;
 
 /** First error message per field, for inline display next to each input. */
 export function fieldErrors(error: z.ZodError): Record<string, string> {

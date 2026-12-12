@@ -182,6 +182,11 @@ The identity check **always passes**, after a short spinner so the step is visib
 ### 8.2 Duplicate email → sign in
 `POST /api/signup/start` returns `409 email_exists`. The UI replaces the form with a **sign-in view**, with the email pre-filled. After signing in it goes to the balance view, or resumes at the first incomplete step (verify / identity / deposit) if the earlier sign-up was abandoned.
 
+`POST /api/signin` (tool token; body `{ email, password }`):
+- A finished account gets a **session** token. An abandoned sign-up gets a **signup** token and its step instead, plus a fresh demo code if the step is verify, so it can resume.
+- Any failure is `400 signin_failed`, the same for an unknown email and a wrong password, with one generic message. An unknown email is still checked against a decoy password hash, so the response time doesn't reveal which emails are registered. (Not 401: the panel reads 401 as an expired token.)
+- Attempts are limited by the per-IP rate limit (TASKS 10.3); there's no per-account lockout in the demo.
+
 ### 8.3 PayID deposit (simulated)
 1. The user enters an amount.
 2. The UI shows **PayID:** `deposits@cdfinancial.example`, **Reference:** `CD-48213` (the account number), and the amount. *(The PayID is a non-resolvable demo address, labelled "Demo, do not send money".)*

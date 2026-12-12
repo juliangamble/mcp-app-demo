@@ -9,6 +9,7 @@ import {
   type PanelEvent,
 } from '@cdfg/shared';
 import { requireToken, type AuthVariables, type TokenService } from './auth.js';
+import { registerSigninRoutes } from './routes/signin.js';
 import { registerSignupRoutes } from './routes/signup.js';
 import { timingSafeEqualString } from './security.js';
 import type { FieldCipher } from './services/crypto.js';
@@ -161,6 +162,7 @@ export function createApp({
     return c.json({ kind, expiresAt });
   });
   registerSignupRoutes(api, { store, tokens, cipher, now });
+  registerSigninRoutes(api, { store, tokens, now });
   app.route('/api', api);
 
   const admin = new Hono();

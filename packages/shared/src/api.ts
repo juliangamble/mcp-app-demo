@@ -51,3 +51,27 @@ export interface DepositConfirmResponse extends StepResponse {
   sessionToken: string;
   sessionTokenExpiresAt: number;
 }
+
+/** Shown for every failed sign-in, so it never reveals whether an email is registered. */
+export const SIGNIN_FAILED_MESSAGE =
+  "That email and password don't match. Check them and try again.";
+
+/**
+ * Sign-in reply (TASKS 8.1). A finished account gets a session token for the balance. An
+ * abandoned sign-up gets a signup token instead, to resume at its step (DESIGN §8.2), plus a
+ * fresh demo code when that step is verify.
+ */
+export type SigninResponse =
+  | {
+      step: 'complete';
+      accountId: string;
+      sessionToken: string;
+      sessionTokenExpiresAt: number;
+    }
+  | {
+      step: Exclude<SignupStep, 'complete'>;
+      accountId: string;
+      signupToken: string;
+      signupTokenExpiresAt: number;
+      demoOtp?: string;
+    };
