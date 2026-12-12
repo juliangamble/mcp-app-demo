@@ -229,6 +229,8 @@ There are **no card fields anywhere**, so the browser never offers to save card 
 
 `check_cd_balance` opens the UI on a sign-in view (email + password → `POST /api/signin` → session token held **in memory only** in the iframe). Then `GET /api/balance` shows account number, name and balance. If the same iframe has just completed sign-up, it skips sign-in.
 
+`GET /api/balance` needs a **session** token (a signup token for a half-finished sign-up gets 403) and returns `{ accountId, fullName, balanceCents }` with `Cache-Control: no-store`; `404 account_gone` after a demo reset.
+
 The balance equals the deposit amount. **Interest is phase 2** (section 17).
 
 ## 10. Admin page

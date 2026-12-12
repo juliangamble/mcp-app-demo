@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   SIGNIN_FAILED_MESSAGE,
   type Config,
+  type BalanceResponse,
   type SigninResponse,
   type SignupStartResponse,
 } from '@cdfg/shared';
 import { createApp } from '../app.js';
 import { SESSION_TOKEN_TTL_MS, SIGNUP_TOKEN_TTL_MS, createTokenService } from '../auth.js';
-import { createFieldCipher } from '../services/crypto.js';
+import { createFieldCipher, hashToken } from '../services/crypto.js';
 import { MemoryStore } from '../store/memory.js';
 import { OTP_TTL_MS } from './signup.js';
 
@@ -72,7 +73,11 @@ async function setup() {
     await post('/deposit/payid/confirm', begun.signupToken, { amount: '500' });
     return begun;
   };
-  return { store, tokens, clock, post, signin, signUp, toolToken };
+  const balance = (token?: string) =>
+    app.request('/api/balance', {
+      headers: { Origin: PANEL, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+  return { store, tokens, clock, post, signin, signUp, balance, toolToken };
 }
 
 describe('POST /api/signin', () => {
@@ -171,5 +176,69 @@ describe('POST /api/signin', () => {
     expect(body.error).toBe('invalid');
     expect(Object.keys(body.fields).sort()).toEqual(['email', 'password']);
     expect(JSON.stringify(body)).not.toContain('not-an-email');
+  });
+});
+
+describe('GET /api/balance', () => {
+  async function signedIn(ctx: Awaited<ReturnType<typeof setup>>) {
+    const body = (await (
+      await ctx.signin({ email: details.email, password: details.password })
+    ).json()) as SigninResponse;
+    if (body.step !== 'complete') throw new Error('expected a session');
+    return body.sessionToken;
+  }
+
+  it("returns the signed-in account's number, name and balance, not to be cached", async () => {
+    const ctx = await setup();
+    const { accountId } = await ctx.signUp('complete');
+    const res = await ctx.balance(await signedIn(ctx));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect((await res.json()) as BalanceResponse).toEqual({
+      accountId,
+      fullName: details.fullName,
+      balanceCents: 50_000,
+    });
+  });
+
+  it('works with the session token from the end of sign-up', async () => {
+    const ctx = await setup();
+    const begun = await ctx.signUp('deposit');
+    const done = (await (
+      await ctx.post('/deposit/payid/confirm', begun.signupToken, { amount: '20' })
+    ).json()) as { sessionToken: string };
+    expect(
+      ((await (await ctx.balance(done.sessionToken)).json()) as BalanceResponse).balanceCents,
+    ).toBe(2000);
+  });
+
+  it('refuses tool and signup tokens, and no token', async () => {
+    const ctx = await setup();
+    const { signupToken } = await ctx.signUp('identity');
+    expect((await ctx.balance(signupToken)).status).toBe(403);
+    expect((await ctx.balance(ctx.toolToken)).status).toBe(403);
+    expect((await ctx.balance()).status).toBe(401);
+  });
+
+  it('stops working when the session expires', async () => {
+    const ctx = await setup();
+    await ctx.signUp('complete');
+    const token = await signedIn(ctx);
+    ctx.clock.now += SESSION_TOKEN_TTL_MS;
+    expect((await ctx.balance(token)).status).toBe(401);
+  });
+
+  it('answers 404 account_gone after a demo reset', async () => {
+    const ctx = await setup();
+    await ctx.signUp('complete');
+    const token = await signedIn(ctx);
+    // A reset deletes tokens too; keep this one to check the account lookup on its own.
+    const record = await ctx.tokens.verify(token);
+    await ctx.store.resetAll();
+    if (!record) throw new Error('expected a live token');
+    await ctx.store.putToken({ token: await hashToken(token), ...record });
+    const res = await ctx.balance(token);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'account_gone' });
   });
 });

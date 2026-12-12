@@ -75,3 +75,11 @@ export type SigninResponse =
       signupTokenExpiresAt: number;
       demoOtp?: string;
     };
+
+/** Balance reply (TASKS 8.2), for the signed-in account only. */
+export interface BalanceResponse {
+  accountId: string;
+  fullName: string;
+  /** Sum of received deposits; AUD cents. */
+  balanceCents: number;
+}
