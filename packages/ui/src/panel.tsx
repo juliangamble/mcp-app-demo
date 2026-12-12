@@ -3,7 +3,7 @@ import type { View } from '@cdfg/shared/tools.js';
 import { BUILD_ID, getState, subscribe, type PanelState } from './host.js';
 import { LOGO_SVG } from './logo.js';
 import { ProductsView } from './views/products.js';
-import { SignupView } from './views/signup.js';
+import { SignupView, type Resume } from './views/signup.js';
 import { BalanceView } from './views/balance.js';
 
 function usePanelState(): PanelState {
@@ -22,6 +22,14 @@ export function Panel() {
   // The opening tool picks the first view; buttons inside the panel can move between views.
   const [view, setView] = useState<View | undefined>(undefined);
   const current = view ?? initialView;
+  // Sign-up → sign-in when the email is taken; sign-in → sign-up to resume an abandoned one.
+  const [signinEmail, setSigninEmail] = useState<string | undefined>(undefined);
+  const [resume, setResume] = useState<Resume | undefined>(undefined);
+  const backToProducts = () => {
+    setResume(undefined);
+    setSigninEmail(undefined);
+    setView('products');
+  };
 
   return (
     <div class="panel">
@@ -48,9 +56,25 @@ export function Panel() {
         ) : current === 'products' ? (
           <ProductsView onOpenAccount={() => setView('signup')} />
         ) : current === 'signup' ? (
-          <SignupView onBack={() => setView('products')} />
+          <SignupView
+            key={resume?.signup.token ?? 'new'}
+            resume={resume}
+            onBack={backToProducts}
+            onSignIn={(email) => {
+              setSigninEmail(email);
+              setView('balance');
+            }}
+          />
         ) : (
-          <BalanceView onBack={() => setView('products')} />
+          <BalanceView
+            key={signinEmail ?? ''}
+            email={signinEmail}
+            onBack={backToProducts}
+            onResume={(next) => {
+              setResume(next);
+              setView('signup');
+            }}
+          />
         )}
       </main>
       <footer class="build">Build {BUILD_ID ?? 'unknown'}</footer>

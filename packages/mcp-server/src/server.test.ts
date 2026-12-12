@@ -142,6 +142,12 @@ describe('panel HTML', () => {
     expect(html.match(/updateModelContext\(/g)?.length ?? 0).toBeLessThanOrEqual(2);
   });
 
+  it('has a sign-in form that lets password managers fill it (TASKS 8.3)', async () => {
+    const { default: html } = await import('@cdfg/ui');
+    expect(html).toContain('current-password');
+    expect(html).toContain("That email and password don't match.");
+  });
+
   it('stays within the size budget', async () => {
     const { default: html } = await import('@cdfg/ui');
     expect(new TextEncoder().encode(html).length).toBeLessThan(300 * 1024);

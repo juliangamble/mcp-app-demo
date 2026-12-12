@@ -19,7 +19,7 @@ import {
   signupStartSchema,
 } from '@cdfg/shared/signup.js';
 import { z } from 'zod';
-import { TextField, atLeast, invalidProps, useForm, wait } from '../form.js';
+import { TextField, atLeast, invalidProps, problemFor, useForm, wait } from '../form.js';
 import { apiFetch, reportSignupCompleted, type ApiResult } from '../host.js';
 import { DetailsReminder } from './reminder.js';
 
@@ -41,10 +41,17 @@ const STEPS: [Exclude<Step, 'done'>, string][] = [
   ['deposit', 'Deposit'],
 ];
 
-interface Signup {
+export interface Signup {
   accountId: string;
-  demoOtp: string;
+  /** The demo "SMS" code; only when the account is at the verify step. */
+  demoOtp?: string;
   token: string;
+}
+
+/** An abandoned sign-up picked up again after signing in (DESIGN §8.2). */
+export interface Resume {
+  step: 'verify' | 'identity' | 'deposit';
+  signup: Signup;
 }
 
 const STATE_NAMES: Record<(typeof AU_STATES)[number], string> = {
@@ -57,18 +64,6 @@ const STATE_NAMES: Record<(typeof AU_STATES)[number], string> = {
   ACT: 'Australian Capital Territory',
   NT: 'Northern Territory',
 };
-
-/** What went wrong, in words for the customer. Field errors are shown next to the fields. */
-function problemFor(res: ApiResult<ApiErrorBody>): string {
-  if (res.status === 0) {
-    return "We couldn't reach CD Financial Group. Check your connection and try again.";
-  }
-  if (res.status === 401) {
-    return 'This form has timed out. Ask Claude to open it again to start over.';
-  }
-  if (res.status === 404) return 'This sign-up is no longer available. Please start again.';
-  return 'Something went wrong. Please try again.';
-}
 
 interface StepProps {
   busy: boolean;
@@ -109,7 +104,13 @@ function passwordStrength(password: string): [number, string] {
   return [score, ['', 'Fair', 'Good', 'Strong'][score] ?? ''];
 }
 
-function DetailsStep({ onDone, busy, setBusy, fail }: StepProps & { onDone: (s: Signup) => void }) {
+function DetailsStep({
+  onDone,
+  onEmailExists,
+  busy,
+  setBusy,
+  fail,
+}: StepProps & { onDone: (s: Signup) => void; onEmailExists: (email: string) => void }) {
   const form = useForm(signupStartSchema, { fullName: '', email: '', password: '', mobile: '' });
   const [score, strengthLabel] = passwordStrength(String(form.values.password));
 
@@ -129,9 +130,8 @@ function DetailsStep({ onDone, busy, setBusy, fail }: StepProps & { onDone: (s: 
         token: res.body.signupToken,
       });
     } else if (res.status === 409 && res.body?.error === 'email_exists') {
-      form.setErrors({
-        email: 'An account with this email already exists. Signing in is coming in a later build.',
-      });
+      // Already a customer: switch to sign-in with the email filled in (DESIGN §8.2).
+      onEmailExists(String(form.values.email).trim());
     } else {
       fail(res, form.setErrors);
     }
@@ -186,7 +186,9 @@ function VerifyStep({
 
   // Demo: there is no real SMS, so the code is shown and filled in after a moment (DESIGN §8.1).
   useEffect(() => {
-    const timer = setTimeout(() => form.set('code', signup.demoOtp), 2000);
+    const code = signup.demoOtp;
+    if (!code) return;
+    const timer = setTimeout(() => form.set('code', code), 2000);
     return () => clearTimeout(timer);
   }, [signup.demoOtp]);
 
@@ -212,10 +214,12 @@ function VerifyStep({
   return (
     <form onSubmit={submit} noValidate>
       <p>We've sent a 6-digit code to your mobile.</p>
-      <p class="demo-code" role="note">
-        Demo code: <strong>{signup.demoOtp}</strong>
-        <span class="muted"> (no real SMS is sent)</span>
-      </p>
+      {signup.demoOtp && (
+        <p class="demo-code" role="note">
+          Demo code: <strong>{signup.demoOtp}</strong>
+          <span class="muted"> (no real SMS is sent)</span>
+        </p>
+      )}
       <TextField
         form={form}
         name="code"
@@ -503,9 +507,19 @@ function DoneStep({ result }: { result: DepositConfirmResponse }) {
   );
 }
 
-export function SignupView({ onBack }: { onBack: () => void }) {
-  const [step, setStep] = useState<Step>('details');
-  const [signup, setSignup] = useState<Signup | undefined>(undefined);
+export function SignupView({
+  onBack,
+  onSignIn,
+  resume,
+}: {
+  onBack: () => void;
+  /** The email is already registered: sign in instead. */
+  onSignIn: (email: string) => void;
+  /** Start part-way, after signing in to an abandoned sign-up. */
+  resume?: Resume | undefined;
+}) {
+  const [step, setStep] = useState<Step>(resume?.step ?? 'details');
+  const [signup, setSignup] = useState<Signup | undefined>(resume?.signup);
   const [result, setResult] = useState<DepositConfirmResponse | undefined>(undefined);
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -551,6 +565,7 @@ export function SignupView({ onBack }: { onBack: () => void }) {
       {step === 'details' && (
         <DetailsStep
           {...stepProps}
+          onEmailExists={onSignIn}
           onDone={(s) => {
             setSignup(s);
             go('verify');

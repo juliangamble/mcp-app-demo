@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { InputHTMLAttributes } from 'preact';
 import type { z } from 'zod';
 import { fieldErrors } from '@cdfg/shared/signup.js';
+import type { ApiResult } from './host.js';
 
 /**
  * Small form helpers for the sign-up steps. Values live in component state only (DESIGN §20).
@@ -144,4 +145,16 @@ export const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(re
 export async function atLeast<T>(ms: number, work: Promise<T>): Promise<T> {
   const [result] = await Promise.all([work, wait(ms)]);
   return result;
+}
+
+/** What went wrong with an API call, in words for the customer (field errors go by the fields). */
+export function problemFor(res: Pick<ApiResult<unknown>, 'status'>): string {
+  if (res.status === 0) {
+    return "We couldn't reach CD Financial Group. Check your connection and try again.";
+  }
+  if (res.status === 401) {
+    return 'This form has timed out. Ask Claude to open it again to start over.';
+  }
+  if (res.status === 404) return 'This account is no longer available. Please start again.';
+  return 'Something went wrong. Please try again.';
 }
