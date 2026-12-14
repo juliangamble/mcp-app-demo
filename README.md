@@ -8,10 +8,11 @@ No real products, money or personal data. See [DESIGN.md](DESIGN.md) for the ful
 
 A customer asks Claude a plain question, and CD Financial Group answers **inside the chat** with its own branded panel. The panel shows the products, rates and fees side by side, with links to each PDS and TMD, and an **Open a CD Cash Account** button. The facts come straight from CD Financial Group's server, and nothing is ranked or recommended, which matters under Australian financial advice rules.
 
-<p align="center">
-  <img src="docs/images/panel-products.png" width="720"
-       alt="Claude web: the user asks 'What does CD Financial Group offer for my cash?' and a CD Financial Group panel appears in the chat, with the logo, an internal-demo banner, three equal product cards (CD Cash Account, CD Term Deposit 12m, CD Diversified Growth Fund) listing type, indicative rate, fees, minimum and access with PDS and TMD links, a general-information notice, and an 'Open a CD Cash Account' button.">
-</p>
+
+
+https://github.com/user-attachments/assets/9c63c388-e8ef-45a4-9569-72bdad037a78
+
+
 
 Claude then summarises the panel in plain words, still without telling the customer which product to choose:
 
