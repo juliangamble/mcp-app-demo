@@ -31,6 +31,15 @@ Personal details never pass through Claude. When the customer asks for their bal
 
 Asking Claude to open an account brings up the sign-up form in the same panel. The customer goes through four steps without leaving the conversation, and every detail goes from the panel straight to CD Financial Group. Claude is told only one fixed sentence at the end: "Sign-up completed successfully."
 
+<p align="center">
+  <a href="docs/video/open-account-demo.mp4">
+    <img src="docs/images/demo-video.png" width="640"
+         alt="Play the video: a 2-minute run of the whole demo in Claude web. Claude lists CD Financial Group's products, the panel opens sign-up, made-up details go through mobile verification, identity and a PayID deposit to 'Your CD Cash Account is open', and Claude, asked 'Did that work?', knows only that sign-up went through.">
+  </a>
+  <br>
+  <em>▶ <a href="docs/video/open-account-demo.mp4">Watch the whole demo</a> (1 min 48 s, no sound)</em>
+</p>
+
 <table>
   <tr>
     <td width="50%"><img src="docs/images/signup-verify.png"
