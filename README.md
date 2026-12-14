@@ -8,11 +8,10 @@ No real products, money or personal data. See [DESIGN.md](DESIGN.md) for the ful
 
 A customer asks Claude a plain question, and CD Financial Group answers **inside the chat** with its own branded panel. The panel shows the products, rates and fees side by side, with links to each PDS and TMD, and an **Open a CD Cash Account** button. The facts come straight from CD Financial Group's server, and nothing is ranked or recommended, which matters under Australian financial advice rules.
 
-
-
-https://github.com/user-attachments/assets/9c63c388-e8ef-45a4-9569-72bdad037a78
-
-
+<p align="center">
+  <img src="docs/images/panel-products.png" width="720"
+       alt="Claude web: the user asks 'What does CD Financial Group offer for my cash?' and a CD Financial Group panel appears in the chat, with the logo, an internal-demo banner, three equal product cards (CD Cash Account, CD Term Deposit 12m, CD Diversified Growth Fund) listing type, indicative rate, fees, minimum and access with PDS and TMD links, a general-information notice, and an 'Open a CD Cash Account' button.">
+</p>
 
 Claude then summarises the panel in plain words, still without telling the customer which product to choose:
 
@@ -32,14 +31,9 @@ Personal details never pass through Claude. When the customer asks for their bal
 
 Asking Claude to open an account brings up the sign-up form in the same panel. The customer goes through four steps without leaving the conversation, and every detail goes from the panel straight to CD Financial Group. Claude is told only one fixed sentence at the end: "Sign-up completed successfully."
 
-<p align="center">
-  <a href="docs/video/open-account-demo.mp4">
-    <img src="docs/images/demo-video.png" width="640"
-         alt="Play the video: a 2-minute run of the whole demo in Claude web. Claude lists CD Financial Group's products, the panel opens sign-up, made-up details go through mobile verification, identity and a PayID deposit to 'Your CD Cash Account is open', and Claude, asked 'Did that work?', knows only that sign-up went through.">
-  </a>
-  <br>
-  <em>▶ <a href="docs/video/open-account-demo.mp4">Watch the whole demo</a> (1 min 48 s, no sound)</em>
-</p>
+https://github.com/user-attachments/assets/9c63c388-e8ef-45a4-9569-72bdad037a78
+
+*The whole demo in Claude web (1 min 48 s, no sound).*
 
 <table>
   <tr>
